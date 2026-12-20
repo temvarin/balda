@@ -126,6 +126,26 @@ public static class AuthExtensions
                 cookieScheme: CookieAuthenticationDefaults.AuthenticationScheme,
                 openIdConnectScheme: OpenIdConnectDefaults.AuthenticationScheme);
 
+        services.Configure<OpenIdConnectOptions>(OpenIdConnectDefaults.AuthenticationScheme, options =>
+        {
+            var previousRedirect = options.Events.OnRedirectToIdentityProvider;
+            options.Events.OnRedirectToIdentityProvider = async ctx =>
+            {
+                if (ctx.Request.Path.StartsWithSegments("/api")
+                    || ctx.Request.Path.StartsWithSegments("/hubs"))
+                {
+                    ctx.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                    ctx.HandleResponse();
+                    return;
+                }
+
+                if (previousRedirect is not null)
+                {
+                    await previousRedirect(ctx);
+                }
+            };
+        });
+
         services.Configure<CookieAuthenticationOptions>(CookieAuthenticationDefaults.AuthenticationScheme, options =>
         {
             options.Cookie.Name = "__balda_auth";
