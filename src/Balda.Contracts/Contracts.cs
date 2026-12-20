@@ -116,7 +116,8 @@ public sealed record SubmitMoveRequest(
     int ExpectedVersion,
     CellCoordDto Placement,
     string Letter,
-    IReadOnlyList<CellCoordDto> Path);
+    IReadOnlyList<CellCoordDto> Path,
+    bool AllowProposal = false);
 
 public sealed record ResolveProposalRequest(
     Guid CommandId,

@@ -152,6 +152,16 @@ else
                   IsBusy="@_busy"
                   OnResolve="ResolveProposalAsync" />
 
+  <UnknownWordDialog Word="@CurrentWord"
+                     Placement="@_placedCell"
+                     Path="@_path"
+                     OpponentDisplayName="@OpponentDisplayName"
+                     PathColorKey="@ActivePathColorKey"
+                     IsOpen="@_unknownWordDialogOpen"
+                     IsBusy="@_busy"
+                     OnCancel="() => _unknownWordDialogOpen = false"
+                     OnConfirmPropose="ConfirmUnknownWordProposalAsync" />
+
   <SettingsHistoryDialog Game="@_game"
                          IsOpen="@_settingsOpen"
                          OnClosed="() => _settingsOpen = false"
@@ -175,6 +185,7 @@ else
     private bool _connected;
     private bool _settingsOpen;
     private bool _endDialogDismissed;
+    private bool _unknownWordDialogOpen;
     private string? _errorMessage;
     private string? _toastMessage;
     private bool _toastIsOk;
@@ -216,6 +227,11 @@ else
                 : "teal";
         }
     }
+
+    private string OpponentDisplayName =>
+        _game is null
+            ? string.Empty
+            : (_game.ViewerSlot == 1 ? _game.Player2.DisplayName : _game.Player1.DisplayName);
 
     private bool CanSubmitMove =>
         _game is { IsMyTurn: true }
@@ -449,10 +465,15 @@ else
         _placedLetter = null;
         _path.Clear();
         _pendingCommandId = null;
+        _unknownWordDialogOpen = false;
         ClearToast();
     }
 
-    private async Task SubmitMoveAsync()
+    private Task SubmitMoveAsync() => SubmitMoveCoreAsync(allowProposal: false);
+
+    private Task ConfirmUnknownWordProposalAsync() => SubmitMoveCoreAsync(allowProposal: true);
+
+    private async Task SubmitMoveCoreAsync(bool allowProposal)
     {
         if (_game is null || !CanSubmitMove) return;
         _busy = true;
@@ -465,7 +486,8 @@ else
             _game.Version,
             _placedCell!,
             _placedLetter!,
-            _path.ToArray());
+            _path.ToArray(),
+            allowProposal);
 
         try
         {
@@ -473,12 +495,13 @@ else
             if (result.IsSuccess && result.Value is not null)
             {
                 var submittedWord = CurrentWord;
+                _unknownWordDialogOpen = false;
                 _game = result.Value;
                 ResetTurnDraft();
 
                 if (_game.Status == "AwaitingApproval")
                 {
-                    ShowToast($"Слова «{submittedWord}» нет в словаре — отправлено на проверку сопернику.", ok: true);
+                    ShowToast($"Слово «{submittedWord}» отправлено на проверку сопернику.", ok: true);
                 }
                 else
                 {
@@ -487,6 +510,13 @@ else
                 return;
             }
 
+            if (!allowProposal && string.Equals(result.Error?.Code, "word_not_in_dictionary", StringComparison.Ordinal))
+            {
+                _unknownWordDialogOpen = true;
+                return;
+            }
+
+            _unknownWordDialogOpen = false;
             if (result.Error?.LatestSnapshot is not null)
             {
                 _game = result.Error.LatestSnapshot;

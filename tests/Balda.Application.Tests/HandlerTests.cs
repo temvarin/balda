@@ -31,7 +31,8 @@ public sealed class HandlerTests
         Assert.Equal("БАЛДА", game.SeedWord);
 
         // Place 'М' at (1,1) and spell М(1,1) -> А(2,1) -> Л(2,2) ("МАЛ", not in fake dict)
-        var proposedResult = await submit.HandleAsync(new SubmitMoveInput(
+        // First submit without AllowProposal: should notify without mutating or pushing
+        var checkResult = await submit.HandleAsync(new SubmitMoveInput(
             game.Id,
             P1.Id,
             Guid.NewGuid(),
@@ -39,6 +40,25 @@ public sealed class HandlerTests
             new CellCoord(1, 1),
             "М",
             [new CellCoord(1, 1), new CellCoord(2, 1), new CellCoord(2, 2)]));
+
+        Assert.False(checkResult.IsSuccess);
+        Assert.Equal(FailureKind.Validation, checkResult.Error!.Kind);
+        Assert.Equal("word_not_in_dictionary", checkResult.Error.Code);
+        Assert.Equal(0, push.ProposalCount);
+        var unchanged = (await repo.GetAsync(game.Id))!.Value;
+        Assert.Equal(GameStatus.Active, unchanged.Status);
+        Assert.Equal(1, unchanged.Version);
+
+        // Confirm sending for opponent checking
+        var proposedResult = await submit.HandleAsync(new SubmitMoveInput(
+            game.Id,
+            P1.Id,
+            Guid.NewGuid(),
+            game.Version,
+            new CellCoord(1, 1),
+            "М",
+            [new CellCoord(1, 1), new CellCoord(2, 1), new CellCoord(2, 2)],
+            AllowProposal: true));
 
         Assert.True(proposedResult.IsSuccess);
         Assert.Equal(GameStatus.AwaitingApproval, proposedResult.Value!.Status);

@@ -94,6 +94,37 @@ public sealed class GameRulesTests
     }
 
     [Fact]
+    public void SubmitMove_UnknownWord_WhenProposalNotAllowed_ReturnsWordNotInDictionary()
+    {
+        var game = Create5x5("БАЛДА");
+        var rejected = game.SubmitMove(
+            P1.Id,
+            new CellCoord(1, 1),
+            "Ъ",
+            [new CellCoord(1, 1), new CellCoord(2, 1)],
+            isKnownWord: false,
+            Guid.NewGuid(),
+            Now,
+            allowProposal: false);
+
+        Assert.False(rejected.IsSuccess);
+        Assert.Equal("word_not_in_dictionary", rejected.Error!.Code);
+
+        var proposed = game.SubmitMove(
+            P1.Id,
+            new CellCoord(1, 1),
+            "Ъ",
+            [new CellCoord(1, 1), new CellCoord(2, 1)],
+            isKnownWord: false,
+            Guid.NewGuid(),
+            Now,
+            allowProposal: true);
+
+        Assert.True(proposed.IsSuccess);
+        Assert.Equal(GameStatus.AwaitingApproval, proposed.Value!.Status);
+    }
+
+    [Fact]
     public void SubmitMove_NonAdjacentPlacement_IsRejected()
     {
         var game = Create5x5("БАЛДА");

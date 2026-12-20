@@ -141,15 +141,27 @@ public sealed class ServerIntegrationTests : IDisposable
         Assert.Equal(1, game.Version);
         Assert.True(game.IsMyTurn);
 
-        // 2. Player 1 proposes a guaranteed non-dictionary word at (1,0) -> (2,0)
+        // 2. Player 1 tries a guaranteed non-dictionary word at (1,0) -> (2,0) without AllowProposal
         var moveCmdId = Guid.NewGuid();
-        var moveReq = new SubmitMoveRequest(
+        var checkReq = new SubmitMoveRequest(
             moveCmdId,
             game.Version,
             new CellCoordDto(1, 0),
             "Ъ",
             [new CellCoordDto(1, 0), new CellCoordDto(2, 0)]);
 
+        var checkResp = await PostWithCsrfAsync(p1, $"/api/games/{game.GameId}/moves", checkReq);
+        Assert.Equal(HttpStatusCode.BadRequest, checkResp.StatusCode);
+        var checkErr = (await checkResp.Content.ReadFromJsonAsync<ApiErrorDto>())!;
+        Assert.Equal("word_not_in_dictionary", checkErr.Code);
+
+        var stillActive = (await p1.GetFromJsonAsync<GameSnapshotDto>($"/api/games/{game.GameId}"))!;
+        Assert.Equal("Active", stillActive.Status);
+        Assert.Equal(1, stillActive.Version);
+        Assert.Null(stillActive.PendingProposal);
+
+        // 2b. Player 1 explicitly confirms sending it for opponent checking
+        var moveReq = checkReq with { AllowProposal = true };
         var moveResp = await PostWithCsrfAsync(p1, $"/api/games/{game.GameId}/moves", moveReq);
         Assert.Equal(HttpStatusCode.OK, moveResp.StatusCode);
         var proposed = (await moveResp.Content.ReadFromJsonAsync<GameSnapshotDto>())!;

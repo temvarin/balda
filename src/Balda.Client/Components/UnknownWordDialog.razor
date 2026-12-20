@@ -1,0 +1,127 @@
+@inject BaldaJsInterop Js
+
+<dialog @ref="_dialogRef"
+        class="balda-dialog path-color-scope"
+        data-path-color="@PathColorKey"
+        closedby="any"
+        aria-labelledby="unknown-word-dialog-title"
+        @onclose="HandleNativeClose">
+  @if (!string.IsNullOrEmpty(Word))
+  {
+    <div class="dialog-header-row">
+      <h1 id="unknown-word-dialog-title" class="dialog-title" style="flex:1;text-align:left;">Слова нет в словаре</h1>
+      <button type="button"
+              class="btn btn-icon"
+              aria-label="Закрыть"
+              disabled="@IsBusy"
+              @onclick="RequestCloseAsync">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18" />
+          <line x1="6" y1="6" x2="18" y2="18" />
+        </svg>
+      </button>
+    </div>
+
+    <div class="proposed-word-tiles" aria-label="@($"Слово {Word}")">
+      @for (var i = 0; i < Word.Length; i++)
+      {
+        var ch = Word[i];
+        var isNew = i < Path.Count && Placement is not null && Path[i] == Placement;
+        <span class="proposed-tile @(isNew ? "is-new" : "")">@ch</span>
+      }
+    </div>
+
+    <span class="points-chip">+@Word.Length @PluralizePoints(Word.Length)</span>
+
+    <p class="hint-text" style="text-align:center;">
+      Слова «<strong>@Word</strong>» нет в основном и нашем словаре. Можно изменить ход или отправить слово на проверку игроку <strong>@OpponentDisplayName</strong>.
+    </p>
+
+    <div class="dialog-actions">
+      <button type="button"
+              class="btn btn-secondary"
+              autofocus
+              disabled="@IsBusy"
+              @onclick="RequestCloseAsync">
+        Изменить
+      </button>
+      <button type="button"
+              class="btn btn-path-primary"
+              disabled="@IsBusy"
+              @onclick="() => OnConfirmPropose.InvokeAsync()">
+        @(IsBusy ? "…" : "На проверку")
+      </button>
+    </div>
+  }
+</dialog>
+
+@code {
+    [Parameter] public string Word { get; set; } = string.Empty;
+    [Parameter] public CellCoordDto? Placement { get; set; }
+    [Parameter] public IReadOnlyList<CellCoordDto> Path { get; set; } = [];
+    [Parameter] public string OpponentDisplayName { get; set; } = string.Empty;
+    [Parameter] public string PathColorKey { get; set; } = "terracotta";
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter] public bool IsBusy { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+    [Parameter] public EventCallback OnConfirmPropose { get; set; }
+
+    private ElementReference _dialogRef;
+    private bool _renderedOpen;
+    private bool _wasOpen;
+    private bool _suppressReopenUntilClosed;
+
+    protected override void OnParametersSet()
+    {
+        if (!IsOpen || !_wasOpen)
+        {
+            _suppressReopenUntilClosed = false;
+        }
+        _wasOpen = IsOpen;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (IsOpen && !string.IsNullOrEmpty(Word) && !_renderedOpen && !_suppressReopenUntilClosed)
+        {
+            _renderedOpen = true;
+            await Js.ShowModalAsync(_dialogRef);
+        }
+        else if ((!IsOpen || string.IsNullOrEmpty(Word)) && _renderedOpen)
+        {
+            _renderedOpen = false;
+            await Js.CloseDialogAsync(_dialogRef);
+        }
+    }
+
+    private async Task RequestCloseAsync()
+    {
+        if (IsBusy) return;
+        _suppressReopenUntilClosed = true;
+        await OnCancel.InvokeAsync();
+        if (_renderedOpen)
+        {
+            _renderedOpen = false;
+            await Js.CloseDialogAsync(_dialogRef);
+        }
+    }
+
+    private async Task HandleNativeClose()
+    {
+        _renderedOpen = false;
+        if (IsOpen)
+        {
+            _suppressReopenUntilClosed = true;
+            await OnCancel.InvokeAsync();
+        }
+    }
+
+    private static string PluralizePoints(int n)
+    {
+        var mod10 = n % 10;
+        var mod100 = n % 100;
+        if (mod10 == 1 && mod100 != 11) return "очко";
+        if (mod10 is >= 2 and <= 4 && mod100 is < 12 or > 14) return "очка";
+        return "очков";
+    }
+}

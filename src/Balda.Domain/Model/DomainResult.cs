@@ -70,6 +70,9 @@ public sealed record DomainError(string Code, string Message)
 
     public static DomainError InvalidPlayerColor() =>
         new("invalid_player_color", "Выбран недопустимый цвет игрока.");
+
+    public static DomainError WordNotInDictionary(string word) =>
+        new("word_not_in_dictionary", $"Слова «{word}» нет в словаре.");
 }
 
 public sealed class DomainResult<T>

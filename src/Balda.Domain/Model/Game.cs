@@ -204,7 +204,8 @@ public sealed class Game
         IReadOnlyList<CellCoord> rawPath,
         bool isKnownWord,
         Guid commandId,
-        DateTimeOffset utcNow)
+        DateTimeOffset utcNow,
+        bool allowProposal = true)
     {
         var actorSlot = FindSlot(actor);
         if (actorSlot is null)
@@ -258,6 +259,11 @@ public sealed class Game
 
         if (!isKnownWord)
         {
+            if (!allowProposal)
+            {
+                return DomainResult<Game>.Failure(DomainError.WordNotInDictionary(movePath.Word));
+            }
+
             var proposal = new PendingProposal(
                 ProposedBy: actorSlot.Value,
                 Word: movePath.Word,

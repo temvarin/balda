@@ -120,6 +120,11 @@ public sealed class SubmitMoveHandler(
         var isKnown = wordDictionary.Contains(proposedWord)
             || await houseDictionary.ContainsAsync(proposedWord, cancellationToken);
 
+        if (!isKnown && !input.AllowProposal)
+        {
+            return AppResult<Game>.Failure(AppError.FromDomain(DomainError.WordNotInDictionary(proposedWord)));
+        }
+
         var nextGame = isKnown
             ? current.SubmitMove(
                 input.ActorId,

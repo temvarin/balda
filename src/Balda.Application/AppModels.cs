@@ -69,7 +69,8 @@ public sealed record SubmitMoveInput(
     int ExpectedVersion,
     CellCoord Placement,
     string Letter,
-    IReadOnlyList<CellCoord> Path);
+    IReadOnlyList<CellCoord> Path,
+    bool AllowProposal = false);
 
 public sealed record ResolveProposalInput(
     GameId GameId,

@@ -203,7 +203,8 @@ public static class BaldaEndpoints
                 request.ExpectedVersion,
                 new CellCoord(request.Placement.Row, request.Placement.Col),
                 request.Letter,
-                request.Path.Select(c => new CellCoord(c.Row, c.Col)).ToArray());
+                request.Path.Select(c => new CellCoord(c.Row, c.Col)).ToArray(),
+                request.AllowProposal);
 
             var result = await handler.HandleAsync(input, ct);
             var customizations = await profiles.GetCustomizationsAsync(ct);
