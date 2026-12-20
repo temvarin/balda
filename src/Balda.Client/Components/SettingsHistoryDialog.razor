@@ -251,6 +251,7 @@
 
     private ElementReference _dialogRef;
     private bool _renderedOpen;
+    private bool _wasOpen;
     private bool _suppressReopenUntilClosed;
     private string _tab = "words";
     private string _scheme = "system";
@@ -276,10 +277,11 @@
 
     protected override void OnParametersSet()
     {
-        if (!IsOpen)
+        if (!IsOpen || !_wasOpen)
         {
             _suppressReopenUntilClosed = false;
         }
+        _wasOpen = IsOpen;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -484,9 +486,9 @@
     private async Task HandleNativeClose()
     {
         _renderedOpen = false;
-        _suppressReopenUntilClosed = true;
         if (IsOpen)
         {
+            _suppressReopenUntilClosed = true;
             await OnClosed.InvokeAsync();
         }
     }

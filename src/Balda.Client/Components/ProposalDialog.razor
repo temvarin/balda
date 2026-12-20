@@ -52,14 +52,16 @@
     private ElementReference _dialogRef;
     private bool _addToHouseDict = true;
     private bool _renderedOpen;
+    private bool _wasOpen;
     private bool _suppressReopenUntilClosed;
 
     protected override void OnParametersSet()
     {
-        if (!IsOpen || Proposal is null)
+        if (!IsOpen || Proposal is null || !_wasOpen)
         {
             _suppressReopenUntilClosed = false;
         }
+        _wasOpen = IsOpen && Proposal is not null;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
