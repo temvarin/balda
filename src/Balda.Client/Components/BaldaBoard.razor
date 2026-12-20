@@ -1,0 +1,267 @@
+@inject BaldaJsInterop Js
+@implements IAsyncDisposable
+
+<div class="board-frame @(BoardSize == 7 ? "size-7" : "")">
+  <div class="balda-grid"
+       @ref="_gridRef"
+       role="grid"
+       aria-label="@($"Игровое поле {BoardSize} на {BoardSize}")"
+       data-board-size="@BoardSize">
+    @for (var r = 0; r < BoardSize; r++)
+    {
+      for (var c = 0; c < BoardSize; c++)
+      {
+        var row = r;
+        var col = c;
+        var coord = new CellCoordDto(row, col);
+        var letter = GetDisplayLetter(row, col);
+        var isNew = PlacedCell == coord;
+        var inPathIndex = GetPathIndex(coord);
+        var isPlacementSelected = PlacedCell == coord && string.IsNullOrEmpty(PlacedLetter);
+        var canPlace = IsMyTurn && PlacedCell is null && !HasBaseLetter(row, col) && IsAdjacentToOccupied(row, col);
+
+        var css = BuildCellCss(letter, isNew, inPathIndex >= 0, isPlacementSelected, canPlace);
+        var ariaLabel = BuildCellAriaLabel(row, col, letter, isNew, inPathIndex, canPlace);
+
+        <button type="button"
+                class="@css"
+                data-cell="@($"{row},{col}")"
+                aria-label="@ariaLabel"
+                aria-pressed="@((inPathIndex >= 0 || isNew) ? "true" : "false")"
+                disabled="@(!IsMyTurn && !ShowReadOnlyHighlight)"
+                @onkeydown="@(e => HandleKeyDown(e, row, col))">
+          @if (!string.IsNullOrEmpty(letter))
+          {
+            <span>@letter</span>
+          }
+          @if (isNew && !string.IsNullOrEmpty(PlacedLetter))
+          {
+            <span class="new-plus-badge" aria-hidden="true">+</span>
+          }
+        </button>
+      }
+    }
+  </div>
+
+  @* Clean Track («Чистая трасса»): crisp flat gap-only orthogonal bridges + micro-chevrons *@
+  @if (ActivePath.Count >= 2)
+  {
+    <div class="track-overlay" aria-hidden="true">
+      @for (var i = 0; i < ActivePath.Count - 1; i++)
+      {
+        var from = ActivePath[i];
+        var to = ActivePath[i + 1];
+        var dr = to.Row - from.Row;
+        var dc = to.Col - from.Col;
+        var style = GetBridgeStyle(from, to, dc);
+        var pathData = GetChevronSvgPath(dr, dc);
+        var viewBox = dc != 0 ? "0 0 12 16" : "0 0 16 12";
+
+        <div class="track-bridge" style="@style">
+          <svg viewBox="@viewBox" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="@pathData" />
+          </svg>
+        </div>
+      }
+    </div>
+  }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public int BoardSize { get; set; }
+    [Parameter, EditorRequired] public string FlatBoard { get; set; } = string.Empty;
+    [Parameter] public bool IsMyTurn { get; set; }
+    [Parameter] public bool ShowReadOnlyHighlight { get; set; }
+    [Parameter] public CellCoordDto? PlacedCell { get; set; }
+    [Parameter] public string? PlacedLetter { get; set; }
+    [Parameter] public IReadOnlyList<CellCoordDto> ActivePath { get; set; } = [];
+    [Parameter] public EventCallback<CellCoordDto> OnCellTapped { get; set; }
+    [Parameter] public EventCallback<CellCoordDto> OnPathCellEntered { get; set; }
+
+    private ElementReference _gridRef;
+    private DotNetObjectReference<BaldaBoard>? _selfRef;
+    private bool _pointerAttached;
+    private bool _didDragMove;
+    private bool _handledOnPointerDown;
+    private CellCoordDto? _pointerDownCell;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _selfRef = DotNetObjectReference.Create(this);
+            await Js.AttachBoardPointerTracingAsync(_gridRef, _selfRef);
+            _pointerAttached = true;
+        }
+    }
+
+    [JSInvokable]
+    public async Task OnPointerCellDown(int row, int col)
+    {
+        if (!IsMyTurn) return;
+        _didDragMove = false;
+        _handledOnPointerDown = false;
+        var coord = new CellCoordDto(row, col);
+        _pointerDownCell = coord;
+
+        // If a letter is already placed and user presses a filled cell, begin drag-trace immediately.
+        if (!string.IsNullOrEmpty(PlacedLetter) && !string.IsNullOrEmpty(GetDisplayLetter(row, col)))
+        {
+            _handledOnPointerDown = true;
+            await OnPathCellEntered.InvokeAsync(coord);
+        }
+    }
+
+    [JSInvokable]
+    public async Task OnPointerCellEnter(int row, int col)
+    {
+        if (!IsMyTurn || string.IsNullOrEmpty(PlacedLetter)) return;
+        _didDragMove = true;
+        var coord = new CellCoordDto(row, col);
+        if (!string.IsNullOrEmpty(GetDisplayLetter(row, col)))
+        {
+            await OnPathCellEntered.InvokeAsync(coord);
+        }
+    }
+
+    [JSInvokable]
+    public async Task OnPointerTraceEnd()
+    {
+        if (!IsMyTurn) return;
+        if (!_didDragMove && !_handledOnPointerDown && _pointerDownCell is not null)
+        {
+            await OnCellTapped.InvokeAsync(_pointerDownCell);
+        }
+        _pointerDownCell = null;
+        _didDragMove = false;
+        _handledOnPointerDown = false;
+    }
+
+    private Task HandleKeyDown(KeyboardEventArgs e, int row, int col)
+    {
+        if (e.Key is "Enter" or " ")
+        {
+            return OnCellTapped.InvokeAsync(new CellCoordDto(row, col));
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private string GetDisplayLetter(int row, int col)
+    {
+        if (PlacedCell == new CellCoordDto(row, col) && !string.IsNullOrEmpty(PlacedLetter))
+        {
+            return PlacedLetter;
+        }
+
+        var idx = (row * BoardSize) + col;
+        if (idx < 0 || idx >= FlatBoard.Length) return string.Empty;
+        var ch = FlatBoard[idx];
+        return ch == '.' ? string.Empty : ch.ToString();
+    }
+
+    private bool HasBaseLetter(int row, int col)
+    {
+        var idx = (row * BoardSize) + col;
+        return idx >= 0 && idx < FlatBoard.Length && FlatBoard[idx] != '.';
+    }
+
+    private bool IsAdjacentToOccupied(int row, int col)
+    {
+        return HasBaseLetter(row - 1, col) && row > 0
+            || HasBaseLetter(row + 1, col) && row + 1 < BoardSize
+            || HasBaseLetter(row, col - 1) && col > 0
+            || HasBaseLetter(row, col + 1) && col + 1 < BoardSize;
+    }
+
+    private int GetPathIndex(CellCoordDto coord)
+    {
+        for (var i = 0; i < ActivePath.Count; i++)
+        {
+            if (ActivePath[i] == coord) return i;
+        }
+        return -1;
+    }
+
+    private static string BuildCellCss(string letter, bool isNew, bool inPath, bool isPlacementSelected, bool canPlace)
+    {
+        var classes = new List<string> { "balda-cell" };
+        if (!string.IsNullOrEmpty(letter)) classes.Add("has-letter");
+        if (canPlace && !isPlacementSelected) classes.Add("can-place");
+        if (isPlacementSelected) classes.Add("placement-selected");
+        if (inPath) classes.Add("in-path");
+        if (isNew && !string.IsNullOrEmpty(letter)) classes.Add("is-new-letter");
+        return string.Join(' ', classes);
+    }
+
+    private static string BuildCellAriaLabel(int row, int col, string letter, bool isNew, int pathIndex, bool canPlace)
+    {
+        var pos = $"Строка {row + 1}, столбец {col + 1}";
+        if (isNew && !string.IsNullOrEmpty(letter))
+        {
+            return pathIndex >= 0
+                ? $"{pos}, новая буква {letter}, шаг {pathIndex + 1}"
+                : $"{pos}, новая буква {letter}";
+        }
+
+        if (!string.IsNullOrEmpty(letter))
+        {
+            return pathIndex >= 0
+                ? $"{pos}, буква {letter}, шаг {pathIndex + 1}"
+                : $"{pos}, буква {letter}";
+        }
+
+        return canPlace ? $"{pos}, свободно, можно поставить букву" : $"{pos}, пусто";
+    }
+
+    // Positions flat bridge bar strictly inside the exact CSS grid gap between consecutive tiles.
+    private string GetBridgeStyle(CellCoordDto from, CellCoordDto to, int dc)
+    {
+        var n = BoardSize;
+        var gapsCount = n - 1;
+        var thickness = BoardSize == 7 ? 12 : 14;
+        var halfThickness = thickness / 2;
+
+        // Cell size = (100% - var(--cell-gap) * (n - 1)) / n
+        if (dc != 0)
+        {
+            var leftCol = Math.Min(from.Col, to.Col);
+            var row = from.Row;
+            var leftExpr = $"calc((100% - var(--cell-gap) * {gapsCount}) * {leftCol + 1} / {n} + var(--cell-gap) * {leftCol} - 1px)";
+            var topExpr = $"calc((100% - var(--cell-gap) * {gapsCount}) * {row}.5 / {n} + var(--cell-gap) * {row} - {halfThickness}px)";
+            return $"left:{leftExpr};top:{topExpr};width:calc(var(--cell-gap) + 2px);height:{thickness}px;";
+        }
+
+        var topRow = Math.Min(from.Row, to.Row);
+        var col = from.Col;
+        var vLeftExpr = $"calc((100% - var(--cell-gap) * {gapsCount}) * {col}.5 / {n} + var(--cell-gap) * {col} - {halfThickness}px)";
+        var vTopExpr = $"calc((100% - var(--cell-gap) * {gapsCount}) * {topRow + 1} / {n} + var(--cell-gap) * {topRow} - 1px)";
+        return $"left:{vLeftExpr};top:{vTopExpr};width:{thickness}px;height:calc(var(--cell-gap) + 2px);";
+    }
+
+    private static string GetChevronSvgPath(int dr, int dc) => (dr, dc) switch
+    {
+        (0, 1) => "M4 3 L9 8 L4 13",   // Right ▸
+        (0, -1) => "M8 3 L3 8 L8 13",  // Left ◂
+        (1, 0) => "M3 4 L8 9 L13 4",   // Down ▾
+        (-1, 0) => "M3 8 L8 3 L13 8",  // Up ▴
+        _ => string.Empty,
+    };
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_pointerAttached)
+        {
+            try
+            {
+                await Js.DetachBoardPointerTracingAsync(_gridRef);
+            }
+            catch (JSDisconnectedException)
+            {
+                // Ignore during page teardown.
+            }
+        }
+
+        _selfRef?.Dispose();
+    }
+}

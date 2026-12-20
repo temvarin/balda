@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" fill="#f7f3ec"/>
+  <rect x="96" y="96" width="144" height="144" rx="28" fill="#e4f3f2" stroke="#1f6f6b" stroke-width="14"/>
+  <text x="168" y="196" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="88" font-weight="800" fill="#1f1d1a">Б</text>
+  <rect x="272" y="96" width="144" height="144" rx="28" fill="#faeae4" stroke="#c25532" stroke-width="14"/>
+  <text x="344" y="196" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="88" font-weight="800" fill="#1f1d1a">А</text>
+  <rect x="238" y="154" width="36" height="28" rx="4" fill="#c25532"/>
+  <rect x="96" y="272" width="144" height="144" rx="28" fill="#faeae4" stroke="#c25532" stroke-width="14"/>
+  <text x="168" y="372" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="88" font-weight="800" fill="#1f1d1a">Л</text>
+  <rect x="272" y="272" width="144" height="144" rx="28" fill="#ffffff" stroke="#e2dacf" stroke-width="10"/>
+  <text x="344" y="372" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="88" font-weight="800" fill="#1f1d1a">Д</text>
+</svg>

@@ -1,0 +1,366 @@
+@inject BaldaJsInterop Js
+@inject BaldaApiClient Api
+
+<dialog @ref="_dialogRef"
+        class="balda-dialog"
+        closedby="any"
+        aria-labelledby="settings-dialog-title"
+        @onclose="HandleNativeClose">
+  <div class="dialog-header-row">
+    <h1 id="settings-dialog-title" class="section-heading">Меню</h1>
+    <button type="button"
+            class="btn btn-icon"
+            aria-label="Закрыть меню"
+            @onclick="RequestCloseAsync">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+        <line x1="18" y1="6" x2="6" y2="18" />
+        <line x1="6" y1="6" x2="18" y2="18" />
+      </svg>
+    </button>
+  </div>
+
+  <div class="segmented subtle" role="tablist" aria-label="Разделы меню">
+    <button type="button" role="tab" aria-selected="@(_tab == "words" ? "true" : "false")" aria-pressed="@(_tab == "words" ? "true" : "false")" @onclick='() => _tab = "words"'>
+      Слова
+    </button>
+    <button type="button" role="tab" aria-selected="@(_tab == "settings" ? "true" : "false")" aria-pressed="@(_tab == "settings" ? "true" : "false")" @onclick="OpenSettingsTabAsync">
+      Настройки
+    </button>
+  </div>
+
+  @if (_tab == "words" && Game is not null)
+  {
+    <div class="settings-group">
+      <div class="hint-text">Стартовое слово: <strong>@Game.SeedWord</strong></div>
+      <div class="words-columns">
+        <div>
+          <div class="words-col-title">@Game.Player1.DisplayName (@Game.Player1.Score)</div>
+          @foreach (var w in Game.PlayedWords.Where(w => w.PlayedBySlot == 1))
+          {
+            <div class="word-item">
+              <span>@w.Word @(w.WasApprovedManually ? "✓" : "")</span>
+              <span class="word-item-pts">+@w.Points</span>
+            </div>
+          }
+        </div>
+        <div>
+          <div class="words-col-title">@Game.Player2.DisplayName (@Game.Player2.Score)</div>
+          @foreach (var w in Game.PlayedWords.Where(w => w.PlayedBySlot == 2))
+          {
+            <div class="word-item">
+              <span>@w.Word @(w.WasApprovedManually ? "✓" : "")</span>
+              <span class="word-item-pts">+@w.Points</span>
+            </div>
+          }
+        </div>
+      </div>
+      @if (Game.PlayedWords.Count == 0)
+      {
+        <p class="hint-text">Сыгранных слов пока нет.</p>
+      }
+    </div>
+  }
+  else
+  {
+    <div class="settings-group">
+      <label class="section-heading" for="player-display-name" style="font-size:0.95rem;">Ваше имя</label>
+      <div class="name-edit-row">
+        <input id="player-display-name"
+               type="text"
+               class="text-input"
+               maxlength="24"
+               autocomplete="nickname"
+               placeholder="Введите имя"
+               @bind="_displayNameInput"
+               @bind:event="oninput" />
+        <button type="button"
+                class="btn btn-teal"
+                disabled="@(_savingName || string.IsNullOrWhiteSpace(_displayNameInput))"
+                @onclick="SaveDisplayNameAsync">
+          Сохранить
+        </button>
+      </div>
+      @if (!string.IsNullOrEmpty(_nameMessage))
+      {
+        <p class="hint-text">@_nameMessage</p>
+      }
+    </div>
+
+    <div class="settings-group">
+      <div class="section-heading" style="font-size:0.95rem;">Тема оформления</div>
+      <div class="segmented subtle" role="group" aria-label="Выбор темы">
+        <button type="button" aria-pressed="@(_scheme == "system" ? "true" : "false")" @onclick='() => SetSchemeAsync("system")'>Системная</button>
+        <button type="button" aria-pressed="@(_scheme == "light" ? "true" : "false")" @onclick='() => SetSchemeAsync("light")'>Светлая</button>
+        <button type="button" aria-pressed="@(_scheme == "dark" ? "true" : "false")" @onclick='() => SetSchemeAsync("dark")'>Тёмная</button>
+      </div>
+    </div>
+
+    <div class="settings-group">
+      <div class="settings-row">
+        <div>
+          <div class="section-heading" style="font-size:0.95rem;">Уведомления о ходе</div>
+          @if (!_pushServerEnabled)
+          {
+            <p class="hint-text">Не настроены на сервере.</p>
+          }
+          else if (_pushEnv is { IsIos: true, IsStandalone: false })
+          {
+            <p class="hint-text">Добавьте «Балду» на экран «Домой», чтобы получать уведомления на iOS.</p>
+          }
+          else if (_pushEnv is { Supported: false })
+          {
+            <p class="hint-text">Этот браузер не поддерживает push-уведомления.</p>
+          }
+        </div>
+        <button type="button"
+                role="switch"
+                class="switch-btn"
+                aria-checked="@(_pushSubscribed ? "true" : "false")"
+                aria-label="Уведомления о ходе"
+                disabled="@(!CanTogglePush || _pushBusy)"
+                @onclick="TogglePushAsync">
+          <span class="switch-thumb" aria-hidden="true"></span>
+        </button>
+      </div>
+      @if (!string.IsNullOrEmpty(_pushMessage))
+      {
+        <p class="hint-text">@_pushMessage</p>
+      }
+    </div>
+
+    <div class="settings-group">
+      <div class="section-heading" style="font-size:0.95rem;">Наш словарь (@_houseWords.Count)</div>
+      @if (_houseWords.Count == 0)
+      {
+        <p class="hint-text">Сюда попадают слова, которые вы одобрили вручную во время игры.</p>
+      }
+      else
+      {
+        <div class="house-words-chips">
+          @foreach (var word in _houseWords)
+          {
+            <span class="house-word-chip">
+              <span>@word</span>
+              <button type="button"
+                      class="chip-delete"
+                      aria-label="@($"Удалить слово {word}")"
+                      @onclick="@(() => DeleteHouseWordAsync(word))">×</button>
+            </span>
+          }
+        </div>
+      }
+    </div>
+
+    @if (Game is not null && Game.Status != "Completed")
+    {
+      <div class="settings-group">
+        @if (!_confirmResign)
+        {
+          <button type="button" class="btn btn-outline-accent btn-block" @onclick="() => _confirmResign = true">
+            Сдаться в этой партии
+          </button>
+        }
+        else
+        {
+          <p class="hint-text"><strong>Точно сдаться?</strong> Победа будет засчитана сопернику.</p>
+          <div class="dialog-actions">
+            <button type="button" class="btn btn-secondary" autofocus @onclick="() => _confirmResign = false">
+              Отмена
+            </button>
+            <button type="button" class="btn btn-danger" @onclick="ConfirmResignAsync">
+              Сдаться
+            </button>
+          </div>
+        }
+      </div>
+    }
+
+    <a class="btn btn-secondary btn-block" href="/auth/signout">Выйти из аккаунта</a>
+  }
+</dialog>
+
+@code {
+    [Parameter] public GameSnapshotDto? Game { get; set; }
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter] public EventCallback OnClosed { get; set; }
+    [Parameter] public EventCallback OnResign { get; set; }
+    [Parameter] public EventCallback<string> OnDisplayNameChanged { get; set; }
+
+    private ElementReference _dialogRef;
+    private bool _renderedOpen;
+    private string _tab = "words";
+    private string _scheme = "system";
+    private bool _confirmResign;
+    private string _displayNameInput = string.Empty;
+    private bool _savingName;
+    private string? _nameMessage;
+    private List<string> _houseWords = [];
+    private PushEnvironmentInfo? _pushEnv;
+    private bool _pushServerEnabled;
+    private string? _vapidPublicKey;
+    private bool _pushSubscribed;
+    private bool _pushBusy;
+    private string? _pushMessage;
+
+    private bool CanTogglePush =>
+        _pushServerEnabled && _pushEnv is { Supported: true } && !(_pushEnv.IsIos && !_pushEnv.IsStandalone);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (IsOpen && !_renderedOpen)
+        {
+            _renderedOpen = true;
+            _confirmResign = false;
+            _pushMessage = null;
+            _nameMessage = null;
+            _tab = Game is null ? "settings" : "words";
+            _scheme = await Js.GetColorSchemeAsync();
+            await Js.ShowModalAsync(_dialogRef);
+            if (_tab == "settings")
+            {
+                await LoadSettingsDataAsync();
+                StateHasChanged();
+            }
+        }
+        else if (!IsOpen && _renderedOpen)
+        {
+            _renderedOpen = false;
+            await Js.CloseDialogAsync(_dialogRef);
+        }
+    }
+
+    private async Task OpenSettingsTabAsync()
+    {
+        _tab = "settings";
+        await LoadSettingsDataAsync();
+    }
+
+    private async Task LoadSettingsDataAsync()
+    {
+        var meTask = Api.GetMeAsync();
+        var dictTask = Api.GetHouseDictionaryAsync();
+        var keyTask = Api.GetPushPublicKeyAsync();
+        _pushEnv = await Js.GetPushEnvironmentAsync();
+
+        var meResult = await meTask;
+        if (meResult.IsSuccess && meResult.Value is not null)
+        {
+            _displayNameInput = meResult.Value.DisplayName;
+        }
+
+        var dictResult = await dictTask;
+        if (dictResult.IsSuccess && dictResult.Value is not null)
+        {
+            _houseWords = dictResult.Value.Words.ToList();
+        }
+
+        var keyResult = await keyTask;
+        if (keyResult.IsSuccess && keyResult.Value is not null)
+        {
+            _pushServerEnabled = keyResult.Value.Enabled;
+            _vapidPublicKey = keyResult.Value.PublicKey;
+        }
+
+        var existingEndpoint = await Js.GetExistingPushEndpointAsync();
+        _pushSubscribed = !string.IsNullOrEmpty(existingEndpoint);
+    }
+
+    private async Task SaveDisplayNameAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_displayNameInput)) return;
+        _savingName = true;
+        _nameMessage = null;
+
+        try
+        {
+            var result = await Api.UpdateDisplayNameAsync(_displayNameInput.Trim());
+            if (result.IsSuccess && result.Value is not null)
+            {
+                _displayNameInput = result.Value.DisplayName;
+                _nameMessage = "Имя сохранено!";
+                await OnDisplayNameChanged.InvokeAsync(result.Value.DisplayName);
+            }
+            else
+            {
+                _nameMessage = result.Error?.Message ?? "Не удалось сохранить имя.";
+            }
+        }
+        finally
+        {
+            _savingName = false;
+        }
+    }
+
+    private async Task SetSchemeAsync(string scheme)
+    {
+        _scheme = scheme;
+        await Js.SetColorSchemeAsync(scheme);
+    }
+
+    private async Task TogglePushAsync()
+    {
+        if (!CanTogglePush || string.IsNullOrEmpty(_vapidPublicKey)) return;
+        _pushBusy = true;
+        _pushMessage = null;
+
+        try
+        {
+            if (_pushSubscribed)
+            {
+                var endpoint = await Js.UnsubscribeWebPushAsync();
+                if (!string.IsNullOrEmpty(endpoint))
+                {
+                    await Api.DeletePushSubscriptionAsync(endpoint);
+                }
+                _pushSubscribed = false;
+                _pushMessage = "Уведомления выключены.";
+            }
+            else
+            {
+                var sub = await Js.SubscribeWebPushAsync(_vapidPublicKey);
+                if (sub is null)
+                {
+                    _pushMessage = "Разрешение на уведомления не выдано.";
+                    return;
+                }
+
+                var ok = await Api.SavePushSubscriptionAsync(new PushSubscriptionRequest(sub.Endpoint, sub.P256dh, sub.Auth));
+                _pushSubscribed = ok;
+                _pushMessage = ok ? "Уведомления включены!" : "Не удалось сохранить подписку.";
+            }
+        }
+        finally
+        {
+            _pushBusy = false;
+        }
+    }
+
+    private async Task DeleteHouseWordAsync(string word)
+    {
+        var result = await Api.DeleteHouseWordAsync(word);
+        if (result.IsSuccess && result.Value is not null)
+        {
+            _houseWords = result.Value.Words.ToList();
+        }
+    }
+
+    private async Task ConfirmResignAsync()
+    {
+        _confirmResign = false;
+        await RequestCloseAsync();
+        await OnResign.InvokeAsync();
+    }
+
+    private async Task RequestCloseAsync()
+    {
+        _renderedOpen = false;
+        await Js.CloseDialogAsync(_dialogRef);
+        await OnClosed.InvokeAsync();
+    }
+
+    private Task HandleNativeClose()
+    {
+        _renderedOpen = false;
+        return OnClosed.InvokeAsync();
+    }
+}

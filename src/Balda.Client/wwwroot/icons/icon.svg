@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" rx="112" fill="#f7f3ec"/>
+  <rect x="44" y="44" width="424" height="424" rx="80" fill="#ffffff" stroke="#e2dacf" stroke-width="12"/>
+  <rect x="92" y="92" width="152" height="152" rx="28" fill="#e4f3f2" stroke="#1f6f6b" stroke-width="14"/>
+  <text x="168" y="198" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="96" font-weight="800" fill="#1f1d1a">Б</text>
+  <rect x="268" y="92" width="152" height="152" rx="28" fill="#faeae4" stroke="#c25532" stroke-width="14"/>
+  <text x="344" y="198" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="96" font-weight="800" fill="#1f1d1a">А</text>
+  <rect x="242" y="152" width="28" height="32" rx="4" fill="#c25532"/>
+  <rect x="92" y="268" width="152" height="152" rx="28" fill="#faeae4" stroke="#c25532" stroke-width="14"/>
+  <text x="168" y="374" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="96" font-weight="800" fill="#1f1d1a">Л</text>
+  <rect x="268" y="268" width="152" height="152" rx="28" fill="#ffffff" stroke="#e2dacf" stroke-width="10"/>
+  <text x="344" y="374" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="96" font-weight="800" fill="#1f1d1a">Д</text>
+  <text x="214" y="136" text-anchor="middle" font-family="system-ui, sans-serif" font-size="36" font-weight="800" fill="#1f6f6b">+</text>
+</svg>

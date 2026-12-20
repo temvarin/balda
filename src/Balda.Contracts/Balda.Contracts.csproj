@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Balda.Contracts</RootNamespace>
+    <AssemblyName>Balda.Contracts</AssemblyName>
+  </PropertyGroup>
+</Project>

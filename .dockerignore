@@ -1,0 +1,12 @@
+bin/
+obj/
+publish/
+App_Data/
+TestResults/
+.git/
+.vs/
+.vscode/
+docs/
+infra/
+tests/
+tools/

@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Balda.Server\Balda.Server.csproj" />
+    <ProjectReference Include="..\..\src\Balda.Infrastructure\Balda.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Balda.Contracts\Balda.Contracts.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,82 @@
+@inject BaldaJsInterop Js
+
+<dialog @ref="_dialogRef" class="balda-dialog" aria-labelledby="proposal-dialog-title">
+  @if (Proposal is not null)
+  {
+    <h1 id="proposal-dialog-title" class="dialog-title">Засчитать слово?</h1>
+
+    <div class="proposed-word-tiles" aria-label="@($"Предложенное слово {Proposal.Word}")">
+      @for (var i = 0; i < Proposal.Word.Length; i++)
+      {
+        var ch = Proposal.Word[i];
+        var isNew = i < Proposal.Path.Count && Proposal.Path[i] == Proposal.Placement;
+        <span class="proposed-tile @(isNew ? "is-new" : "")">@ch</span>
+      }
+    </div>
+
+    <span class="points-chip">+@Proposal.Points @PluralizePoints(Proposal.Points)</span>
+
+    <p class="hint-text" style="text-align:center;">
+      Слова нет в основном словаре. <strong>@Proposal.ProposerDisplayName</strong> предлагает засчитать его.
+    </p>
+
+    <label class="checkbox-row">
+      <input type="checkbox" @bind="_addToHouseDict" />
+      <span>Добавить в наш словарь</span>
+    </label>
+
+    <div class="dialog-actions">
+      <button type="button"
+              class="btn btn-secondary"
+              disabled="@IsBusy"
+              @onclick="@(() => ResolveAsync(false))">
+        Отклонить
+      </button>
+      <button type="button"
+              class="btn btn-teal"
+              autofocus
+              disabled="@IsBusy"
+              @onclick="@(() => ResolveAsync(true))">
+        Засчитать
+      </button>
+    </div>
+  }
+</dialog>
+
+@code {
+    [Parameter] public PendingProposalDto? Proposal { get; set; }
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter] public bool IsBusy { get; set; }
+    [Parameter] public EventCallback<(bool Approve, bool AddToHouse)> OnResolve { get; set; }
+
+    private ElementReference _dialogRef;
+    private bool _addToHouseDict = true;
+    private bool _renderedOpen;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (IsOpen && Proposal is not null && !_renderedOpen)
+        {
+            _addToHouseDict = true;
+            _renderedOpen = true;
+            await Js.ShowModalAsync(_dialogRef);
+        }
+        else if ((!IsOpen || Proposal is null) && _renderedOpen)
+        {
+            _renderedOpen = false;
+            await Js.CloseDialogAsync(_dialogRef);
+        }
+    }
+
+    private Task ResolveAsync(bool approve) =>
+        OnResolve.InvokeAsync((approve, approve && _addToHouseDict));
+
+    private static string PluralizePoints(int n)
+    {
+        var mod10 = n % 10;
+        var mod100 = n % 100;
+        if (mod10 == 1 && mod100 != 11) return "очко";
+        if (mod10 is >= 2 and <= 4 && mod100 is < 12 or > 14) return "очка";
+        return "очков";
+    }
+}

@@ -1,0 +1,17 @@
+<Router AppAssembly="@typeof(App).Assembly">
+  <Found Context="routeData">
+    <RouteView RouteData="@routeData" />
+    <FocusOnNavigate RouteData="@routeData" Selector="h1" />
+  </Found>
+  <NotFound>
+    <PageTitle>Балда — Страница не найдена</PageTitle>
+    <main class="lobby-page">
+      <div class="card auth-card">
+        <div class="auth-badge" aria-hidden="true">?</div>
+        <h1>Страница не найдена</h1>
+        <p class="hint-text">Такого адреса нет в «Балде».</p>
+        <a class="btn btn-teal btn-block" href="/">На главную</a>
+      </div>
+    </main>
+  </NotFound>
+</Router>

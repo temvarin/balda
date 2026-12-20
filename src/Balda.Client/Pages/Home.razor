@@ -1,0 +1,260 @@
+@page "/"
+@inject BaldaApiClient Api
+@inject GameHubService Hub
+@inject NavigationManager Navigation
+@implements IDisposable
+
+<PageTitle>Балда</PageTitle>
+
+<main class="lobby-page">
+  @if (_loading)
+  {
+    <div class="boot-screen" role="status">
+      <div class="boot-logo" aria-hidden="true">Б</div>
+      <p>Загрузка…</p>
+    </div>
+  }
+  else if (_needsLogin)
+  {
+    <section class="card auth-card">
+      <div class="auth-badge" aria-hidden="true">Б</div>
+      <h1 class="brand-title">Балда</h1>
+      <p class="hint-text">Закрытая русская игра в слова для двоих.</p>
+
+      @if (_authInfo is { Mode: "Development", Players.Count: > 0 })
+      {
+        <div class="dev-switcher">
+          <p class="hint-text">Локальный вход для разработки:</p>
+          @foreach (var p in _authInfo.Players)
+          {
+            <a class="btn @(p.Slot == 1 ? "btn-primary" : "btn-teal") btn-block"
+               href="@($"/auth/dev-login/{p.Slot}")">
+              Войти как @p.DisplayName
+            </a>
+          }
+        </div>
+      }
+      else
+      {
+        <a class="btn btn-teal btn-block" href="/auth/login">Войти через Microsoft</a>
+      }
+    </section>
+  }
+  else if (_forbidden)
+  {
+    <section class="card auth-card">
+      <div class="auth-badge" aria-hidden="true">!</div>
+      <h1>Доступ ограничен</h1>
+      <p class="hint-text">Эта игра доступна только двум разрешённым игрокам.</p>
+      <a class="btn btn-secondary btn-block" href="/auth/signout">Выйти и сменить аккаунт</a>
+    </section>
+  }
+  else if (_lobby is not null)
+  {
+    <header class="lobby-header">
+      <h1 class="brand-title">Балда</h1>
+      <button type="button"
+              class="user-pill"
+              aria-label="Открыть настройки"
+              @onclick="() => _settingsOpen = true">
+        <span class="user-dot slot-@_lobby.CurrentUser.Slot" aria-hidden="true"></span>
+        <span>@_lobby.CurrentUser.DisplayName</span>
+      </button>
+    </header>
+
+    @if (!string.IsNullOrEmpty(_errorMessage))
+    {
+      <div class="status-banner error" role="alert">@_errorMessage</div>
+    }
+
+    @if (_lobby.ActiveGames.Count > 0)
+    {
+      var featured = _lobby.ActiveGames[0];
+      <section class="card" aria-label="Текущая партия">
+        @if (featured.NeedsMyApproval)
+        {
+          <span class="turn-badge approval">Проверка слова «@featured.PendingProposalWord»</span>
+        }
+        else if (featured.IsMyTurn)
+        {
+          <span class="turn-badge my-turn">Ваш ход · @featured.BoardSize×@featured.BoardSize</span>
+        }
+        else
+        {
+          <span class="turn-badge waiting">Ход соперника · @featured.BoardSize×@featured.BoardSize</span>
+        }
+
+        <div class="mini-board"
+             style="grid-template-columns: repeat(@featured.BoardSize, 1fr);"
+             aria-hidden="true">
+          @foreach (var ch in featured.PreviewFlatBoard)
+          {
+            <div class="mini-cell @(ch != '.' ? "filled" : "")">@(ch == '.' ? "" : ch.ToString())</div>
+          }
+        </div>
+
+        <div class="score-row">
+          <span>@featured.Player1.DisplayName</span>
+          <span class="score-num p1">@featured.Player1.Score</span>
+          <span>:</span>
+          <span class="score-num p2">@featured.Player2.Score</span>
+          <span>@featured.Player2.DisplayName</span>
+        </div>
+
+        <a class="btn btn-teal btn-block" href="@($"/game/{featured.GameId}")">Продолжить</a>
+      </section>
+
+      @if (_lobby.ActiveGames.Count > 1)
+      {
+        <section class="history-list" aria-label="Другие активные партии">
+          <h2 class="section-heading">Другие партии</h2>
+          @foreach (var game in _lobby.ActiveGames.Skip(1))
+          {
+            <a class="history-row" href="@($"/game/{game.GameId}")">
+              <span>
+                <strong>@game.SeedWord</strong>
+                <span class="hint-text"> · @game.BoardSize×@game.BoardSize</span>
+              </span>
+              <span class="hint-text">@game.Player1.Score:@game.Player2.Score</span>
+            </a>
+          }
+        </section>
+      }
+    }
+
+    <section class="card" aria-label="Новая партия">
+      <h2 class="section-heading">Новая партия</h2>
+      <div class="segmented" role="group" aria-label="Размер поля">
+        <button type="button"
+                aria-pressed="@(_newBoardSize == 5 ? "true" : "false")"
+                @onclick="() => _newBoardSize = 5">
+          5×5
+        </button>
+        <button type="button"
+                aria-pressed="@(_newBoardSize == 7 ? "true" : "false")"
+                @onclick="() => _newBoardSize = 7">
+          7×7
+        </button>
+      </div>
+      <button type="button"
+              class="btn btn-outline-accent btn-block"
+              disabled="@_creating"
+              @onclick="CreateGameAsync">
+        @(_creating ? "Создание…" : "Начать игру")
+      </button>
+    </section>
+
+    @if (_lobby.CompletedGames.Count > 0)
+    {
+      <section class="history-list" aria-label="История партий">
+        <h2 class="section-heading">История партий</h2>
+        @foreach (var game in _lobby.CompletedGames)
+        {
+          var label = game.WinnerSlot is null
+            ? "Ничья"
+            : game.WinnerSlot == game.ViewerSlot ? "Победа" : "Поражение";
+          <a class="history-row" href="@($"/game/{game.GameId}")">
+            <span><strong>@label</strong> @game.Player1.Score:@game.Player2.Score</span>
+            <span class="hint-text">@game.SeedWord · @game.BoardSize×@game.BoardSize</span>
+          </a>
+        }
+      </section>
+    }
+
+    <p class="hint-text" style="text-align:center;">
+      В словаре @_lobby.BuiltInDictionaryCount.ToString("N0") существительных · В нашем словаре: @_lobby.HouseDictionaryCount
+    </p>
+
+    <SettingsHistoryDialog IsOpen="@_settingsOpen"
+                           Game="@null"
+                           OnClosed="() => _settingsOpen = false"
+                           OnDisplayNameChanged="OnDisplayNameChangedAsync" />
+  }
+</main>
+
+@code {
+    private bool _loading = true;
+    private bool _needsLogin;
+    private bool _forbidden;
+    private bool _creating;
+    private bool _settingsOpen;
+    private int _newBoardSize = 5;
+    private string? _errorMessage;
+    private AuthInfoDto? _authInfo;
+    private LobbyDto? _lobby;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Hub.GameUpdated += OnHubGameUpdated;
+        await LoadLobbyAsync();
+    }
+
+    private async Task LoadLobbyAsync()
+    {
+        _errorMessage = null;
+        var result = await Api.GetLobbyAsync();
+        if (result.IsUnauthorized)
+        {
+            _authInfo = await Api.GetAuthInfoAsync();
+            _needsLogin = true;
+            _loading = false;
+            return;
+        }
+
+        if (result.IsForbidden)
+        {
+            _forbidden = true;
+            _loading = false;
+            return;
+        }
+
+        if (result.IsSuccess && result.Value is not null)
+        {
+            _lobby = result.Value;
+            _needsLogin = false;
+            _loading = false;
+            await Hub.EnsureConnectedAsync();
+            return;
+        }
+
+        _errorMessage = result.Error?.Message ?? "Не удалось загрузить лобби.";
+        _loading = false;
+    }
+
+    private async Task CreateGameAsync()
+    {
+        _creating = true;
+        _errorMessage = null;
+        try
+        {
+            var result = await Api.CreateGameAsync(_newBoardSize);
+            if (result.IsSuccess && result.Value is not null)
+            {
+                Navigation.NavigateTo($"/game/{result.Value.GameId}");
+                return;
+            }
+
+            _errorMessage = result.Error?.Message ?? "Не удалось создать партию.";
+        }
+        finally
+        {
+            _creating = false;
+        }
+    }
+
+    private Task OnDisplayNameChangedAsync(string _) => LoadLobbyAsync();
+
+    private async void OnHubGameUpdated(GameSnapshotDto _)
+    {
+        await InvokeAsync(async () =>
+        {
+            await LoadLobbyAsync();
+            StateHasChanged();
+        });
+    }
+
+    public void Dispose()
+    {
+        Hub.GameUpdated -= OnHubGameUpdated;
+    }
+}

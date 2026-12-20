@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <RootNamespace>Balda.Server</RootNamespace>
+    <AssemblyName>Balda.Server</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Balda.Domain\Balda.Domain.csproj" />
+    <ProjectReference Include="..\Balda.Application\Balda.Application.csproj" />
+    <ProjectReference Include="..\Balda.Contracts\Balda.Contracts.csproj" />
+    <ProjectReference Include="..\Balda.Infrastructure\Balda.Infrastructure.csproj" />
+    <ProjectReference Include="..\Balda.Client\Balda.Client.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.Server" />
+    <PackageReference Include="Microsoft.Identity.Web" />
+    <PackageReference Include="Azure.Extensions.AspNetCore.DataProtection.Blobs" />
+    <PackageReference Include="Microsoft.Azure.SignalR" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.Http" />
+    <PackageReference Include="Azure.Monitor.OpenTelemetry.AspNetCore" />
+  </ItemGroup>
+</Project>

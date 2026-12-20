@@ -1,0 +1,71 @@
+@inject BaldaJsInterop Js
+
+<dialog @ref="_dialogRef" class="balda-dialog" closedby="any" aria-labelledby="end-dialog-title">
+  @if (Game is not null)
+  {
+    <h1 id="end-dialog-title" class="dialog-title">@Headline</h1>
+
+    <div class="score-row">
+      <span>@Game.Player1.DisplayName</span>
+      <span class="score-num p1">@Game.Player1.Score</span>
+      <span>:</span>
+      <span class="score-num p2">@Game.Player2.Score</span>
+      <span>@Game.Player2.DisplayName</span>
+    </div>
+
+    <p class="hint-text" style="text-align:center;">
+      @if (Game.EndedByResignation)
+      {
+        <span>Партия завершена досрочно.</span>
+      }
+      else if (Game.ConsecutivePasses >= 2)
+      {
+        <span>Партия завершена после двух пропусков хода подряд.</span>
+      }
+      else
+      {
+        <span>Поле полностью заполнено!</span>
+      }
+    </p>
+
+    <div class="dialog-actions">
+      <a class="btn btn-secondary" href="/">В лобби</a>
+      <button type="button" class="btn btn-teal" autofocus disabled="@IsBusy" @onclick="() => OnRematch.InvokeAsync()">
+        Сыграть ещё
+      </button>
+    </div>
+  }
+</dialog>
+
+@code {
+    [Parameter] public GameSnapshotDto? Game { get; set; }
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter] public bool IsBusy { get; set; }
+    [Parameter] public EventCallback OnRematch { get; set; }
+
+    private ElementReference _dialogRef;
+    private bool _renderedOpen;
+
+    private string Headline
+    {
+        get
+        {
+            if (Game?.WinnerSlot is null) return "Ничья!";
+            return Game.WinnerSlot == Game.ViewerSlot ? "Победа!" : "Партия завершена";
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (IsOpen && Game is not null && !_renderedOpen)
+        {
+            _renderedOpen = true;
+            await Js.ShowModalAsync(_dialogRef);
+        }
+        else if ((!IsOpen || Game is null) && _renderedOpen)
+        {
+            _renderedOpen = false;
+            await Js.CloseDialogAsync(_dialogRef);
+        }
+    }
+}

@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Balda.Infrastructure</RootNamespace>
+    <AssemblyName>Balda.Infrastructure</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Balda.Domain\Balda.Domain.csproj" />
+    <ProjectReference Include="..\Balda.Application\Balda.Application.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Azure.Storage.Blobs" />
+    <PackageReference Include="Azure.Identity" />
+    <PackageReference Include="Lib.Net.Http.WebPush" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Options" />
+    <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
+    <PackageReference Include="Microsoft.Extensions.Http" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Dictionary\Data\ru-nouns.txt.gz" LogicalName="Balda.Dictionary.ru-nouns.txt.gz" />
+    <EmbeddedResource Include="Dictionary\Data\ru-seeds-5.txt" LogicalName="Balda.Dictionary.ru-seeds-5.txt" />
+    <EmbeddedResource Include="Dictionary\Data\ru-seeds-7.txt" LogicalName="Balda.Dictionary.ru-seeds-7.txt" />
+    <EmbeddedResource Include="Dictionary\Data\dictionary-manifest.json" LogicalName="Balda.Dictionary.dictionary-manifest.json" />
+  </ItemGroup>
+</Project>

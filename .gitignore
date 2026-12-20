@@ -1,0 +1,26 @@
+# Build outputs
+bin/
+obj/
+publish/
+artifacts/
+
+# Local development data & secrets
+App_Data/
+appsettings.Local.json
+appsettings.*.local.json
+*.user
+*.suo
+*.pfx
+*.key
+.env
+
+# IDEs & OS
+.vs/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Test results
+TestResults/
+coverage/

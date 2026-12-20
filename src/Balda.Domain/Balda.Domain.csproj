@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Balda.Domain</RootNamespace>
+    <AssemblyName>Balda.Domain</AssemblyName>
+  </PropertyGroup>
+</Project>

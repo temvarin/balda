@@ -1,0 +1,14 @@
+{
+  "SourceRepository": "Harrix/Russian-Nouns",
+  "SourceCommit": "6f0ae9f0619cf0401c6935b7cbba1165bf4c7f19",
+  "SourceUrl": "https://raw.githubusercontent.com/Harrix/Russian-Nouns/6f0ae9f0619cf0401c6935b7cbba1165bf4c7f19/dist/russian_nouns.txt",
+  "License": "MIT",
+  "Normalization": "Uppercase Russian Cyrillic (\u0410-\u042F), \u0401 canonicalized to \u0415, length 2..25, deduplicated, ordinal-sorted",
+  "RawLineCount": 51301,
+  "SkippedLineCount": 391,
+  "WordCount": 50851,
+  "Seed5Count": 345,
+  "Seed7Count": 184,
+  "NounsGzipBytes": 192051,
+  "NounsGzipSha256": "3f06f85caa3da6e5e2338cc05dd067de53b4f83a168abfe881063cb1c5ef45b8"
+}
