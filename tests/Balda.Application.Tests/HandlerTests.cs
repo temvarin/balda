@@ -184,6 +184,8 @@ public sealed class HandlerTests
             Task.CompletedTask;
         public Task NotifyProfilesUpdatedAsync(PlayerId player1Id, PlayerId player2Id, CancellationToken cancellationToken = default) =>
             Task.CompletedTask;
+        public Task NotifyChatMessageAsync(GameId gameId, PlayerId player1Id, PlayerId player2Id, ChatMessage message, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
     }
 
     private sealed class RecordingPushService : IPushNotificationService

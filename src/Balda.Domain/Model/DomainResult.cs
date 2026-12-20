@@ -73,6 +73,9 @@ public sealed record DomainError(string Code, string Message)
 
     public static DomainError WordNotInDictionary(string word) =>
         new("word_not_in_dictionary", $"Слова «{word}» нет в словаре.");
+
+    public static DomainError InvalidChatMessage() =>
+        new("invalid_chat_message", $"Сообщение должно содержать от 1 до {ChatRules.MaxMessageLength} символов.");
 }
 
 public sealed class DomainResult<T>

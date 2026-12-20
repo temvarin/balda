@@ -99,6 +99,38 @@ public sealed class BaldaJsInterop(IJSRuntime jsRuntime) : IAsyncDisposable
         return await module.InvokeAsync<string?>("unsubscribeWebPush");
     }
 
+    public async Task ScrollToBottomAsync(ElementReference element)
+    {
+        var module = await _moduleTask.Value;
+        await module.InvokeVoidAsync("scrollToBottom", element);
+    }
+
+    public async Task AttachChatEnterSubmitAsync<T>(ElementReference textarea, DotNetObjectReference<T> dotNetRef)
+        where T : class
+    {
+        var module = await _moduleTask.Value;
+        await module.InvokeVoidAsync("attachChatEnterSubmit", textarea, dotNetRef);
+    }
+
+    public async Task DetachChatEnterSubmitAsync(ElementReference textarea)
+    {
+        if (!_moduleTask.IsValueCreated) return;
+        var module = await _moduleTask.Value;
+        await module.InvokeVoidAsync("detachChatEnterSubmit", textarea);
+    }
+
+    public async Task<string?> GetLastReadChatIdAsync(string gameId, int viewerSlot)
+    {
+        var module = await _moduleTask.Value;
+        return await module.InvokeAsync<string?>("getLastReadChatId", gameId, viewerSlot);
+    }
+
+    public async Task SetLastReadChatIdAsync(string gameId, int viewerSlot, string messageId)
+    {
+        var module = await _moduleTask.Value;
+        await module.InvokeVoidAsync("setLastReadChatId", gameId, viewerSlot, messageId);
+    }
+
     public async ValueTask DisposeAsync()
     {
         if (_moduleTask.IsValueCreated)

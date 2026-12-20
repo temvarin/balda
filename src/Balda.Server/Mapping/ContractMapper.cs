@@ -1,3 +1,4 @@
+using Balda.Application.Handlers;
 using Balda.Contracts;
 using Balda.Domain.Model;
 using Balda.Domain.Ports;
@@ -110,4 +111,42 @@ public static class ContractMapper
         customizations is not null && customizations.TryGetValue(slot, out var custom)
             ? PlayerColors.NormalizeOrDefault(custom.ColorKey, slot)
             : PlayerColors.DefaultForSlot(slot);
+
+    public static ChatMessageDto ToChatMessageDto(
+        ChatMessage message,
+        IUserDirectory users,
+        IReadOnlyDictionary<PlayerSlot, PlayerCustomization>? customizations = null)
+    {
+        var sender = users.GetPlayerBySlot(message.SenderSlot);
+        return new ChatMessageDto(
+            message.MessageId,
+            message.GameId.Value,
+            (int)message.SenderSlot,
+            ResolveName(sender, customizations),
+            ResolveColor(message.SenderSlot, customizations),
+            message.Text,
+            message.SentAtUtc);
+    }
+
+    public static WordDefinitionLookupDto ToWordDefinitionLookupDto(WordDefinitionLookupResult result)
+    {
+        WordDefinitionDto? defDto = result.Definition is null
+            ? null
+            : new WordDefinitionDto(
+                result.Definition.NormalizedWord,
+                result.Definition.DisplayHeadword,
+                result.Definition.SourceName,
+                result.Definition.Homonyms
+                    .Select(h => new WordHomonymDto(
+                        h.Numeral,
+                        h.GrammarLabel,
+                        h.Senses.Select(s => new WordSenseDto(s.Text, s.StyleLabel)).ToArray()))
+                    .ToArray());
+
+        return new WordDefinitionLookupDto(
+            result.NormalizedWord,
+            result.Definition is not null,
+            defDto,
+            result.IsInHouseDictionary);
+    }
 }

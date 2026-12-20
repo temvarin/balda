@@ -61,22 +61,69 @@ else
         </div>
       </div>
 
-      <button type="button"
-              class="btn btn-icon"
-              aria-label="Слова и настройки"
-              @onclick="() => _settingsOpen = true">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="3" />
-          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
-        </svg>
-      </button>
+      <div class="header-actions">
+        <button type="button"
+                class="btn btn-icon chat-trigger-btn"
+                aria-label="@(_unreadChatCount > 0 ? $"Чат партии, непрочитанных: {_unreadChatCount}" : "Чат партии")"
+                @onclick="OpenChatAsync">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+          </svg>
+          @if (_unreadChatCount > 0)
+          {
+            <span class="unread-badge" aria-hidden="true">@(_unreadChatCount > 9 ? "9+" : _unreadChatCount)</span>
+          }
+        </button>
+
+        <button type="button"
+                class="btn btn-icon"
+                aria-label="Слова и настройки"
+                @onclick="() => _settingsOpen = true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+          </svg>
+        </button>
+      </div>
     </header>
 
     @* 2. Center Board Stage *@
     <main class="board-stage new-color-scope" data-new-color="@ContrastingNewTileColorKey">
-      <div class="step-hint">@StepHint</div>
+      <div class="board-top-strip">
+        @if (LastPlayedWord is not null)
+        {
+          <button type="button"
+                  class="last-word-chip"
+                  data-p-color="@LastPlayedColorKey"
+                  aria-label="@($"Последнее слово: {LastPlayedMoverName}, {LastPlayedWord.Word}, плюс {LastPlayedWord.Points}. Открыть толкование")"
+                  @onclick='() => OpenDefinitionAsync(LastPlayedWord.Word, $"сыграл(а) {LastPlayedMoverName} (+{LastPlayedWord.Points})")'>
+            <span class="last-word-dot" aria-hidden="true"></span>
+            <span>@LastPlayedMoverName:</span>
+            <span class="last-word-word">@LastPlayedWord.Word</span>
+            <span>+@LastPlayedWord.Points</span>
+            <span class="last-word-info" aria-hidden="true">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10" />
+                <line x1="12" y1="16" x2="12" y2="12" />
+                <line x1="12" y1="8" x2="12.01" y2="8" />
+              </svg>
+            </span>
+          </button>
+        }
+        <div class="step-hint">@StepHint</div>
+      </div>
 
-      @if (!string.IsNullOrEmpty(_toastMessage))
+      @if (_chatPreviewMessage is not null && !_chatOpen)
+      {
+        <button type="button"
+                class="chat-preview-toast"
+                data-p-color="@_chatPreviewMessage.SenderColorKey"
+                @onclick="OpenChatAsync">
+          <span class="chat-preview-sender">@_chatPreviewMessage.SenderDisplayName:</span>
+          <span class="chat-preview-text">@_chatPreviewMessage.Text</span>
+        </button>
+      }
+      else if (!string.IsNullOrEmpty(_toastMessage))
       {
         <div class="inline-toast @(_toastIsOk ? "ok" : "")" role="status">@_toastMessage</div>
       }
@@ -85,6 +132,8 @@ else
                   FlatBoard="@_game.FlatBoard"
                   IsMyTurn="@_game.IsMyTurn"
                   ShowReadOnlyHighlight="@(_game.PendingProposal is not null)"
+                  IsGhostPath="@IsShowingLastWord"
+                  GhostColorKey="@LastPlayedColorKey"
                   PlacedCell="@DisplayPlacedCell"
                   PlacedLetter="@DisplayPlacedLetter"
                   ActivePath="@DisplayPath"
@@ -168,10 +217,27 @@ else
                          OnResign="ResignAsync"
                          OnDeleteGame="DeleteGameAsync"
                          OnDisplayNameChanged="OnProfileChangedAsync"
-                         OnColorChanged="OnProfileChangedAsync" />
+                         OnColorChanged="OnProfileChangedAsync"
+                         OnInspectWord="HandleInspectWordAsync" />
+
+  <GameChatDialog Messages="@_chatMessages"
+                  ViewerSlot="@_game.ViewerSlot"
+                  IsOpen="@_chatOpen"
+                  IsSending="@_chatSending"
+                  ErrorMessage="@_chatError"
+                  OnClosed="() => _chatOpen = false"
+                  OnSendMessage="SendChatMessageAsync" />
+
+  <WordDefinitionDialog Word="@_defWord"
+                        Subtitle="@_defSubtitle"
+                        Lookup="@_defLookup"
+                        IsLoading="@_defLoading"
+                        ErrorMessage="@_defError"
+                        IsOpen="@_defOpen"
+                        OnClosed="() => _defOpen = false" />
 
   <GameEndDialog Game="@_game"
-                 IsOpen="@(_game.Status == "Completed" && !_settingsOpen && !_endDialogDismissed)"
+                 IsOpen="@(_game.Status == "Completed" && !_settingsOpen && !_chatOpen && !_defOpen && !_endDialogDismissed)"
                  IsBusy="@_busy"
                  OnClosed="() => _endDialogDismissed = true"
                  OnRematch="RematchAsync" />
@@ -190,6 +256,23 @@ else
     private string? _toastMessage;
     private bool _toastIsOk;
     private GameSnapshotDto? _game;
+
+    // Chat drawer state
+    private bool _chatOpen;
+    private bool _chatSending;
+    private string? _chatError;
+    private int _unreadChatCount;
+    private readonly List<ChatMessageDto> _chatMessages = [];
+    private ChatMessageDto? _chatPreviewMessage;
+    private CancellationTokenSource? _previewCts;
+
+    // Word definition sheet state
+    private bool _defOpen;
+    private bool _defLoading;
+    private string _defWord = string.Empty;
+    private string? _defSubtitle;
+    private string? _defError;
+    private WordDefinitionLookupDto? _defLookup;
 
     // Current draft turn state
     private CellCoordDto? _placedCell;
@@ -240,14 +323,41 @@ else
         && _path.Count >= 2
         && _path.Contains(_placedCell);
 
+    private PlayedWordDto? LastPlayedWord =>
+        _game is { PlayedWords.Count: > 0 } ? _game.PlayedWords[^1] : null;
+
+    private string LastPlayedColorKey =>
+        _game is null || LastPlayedWord is null
+            ? "teal"
+            : (LastPlayedWord.PlayedBySlot == 1 ? _game.Player1.ColorKey : _game.Player2.ColorKey);
+
+    private string LastPlayedMoverName =>
+        _game is null || LastPlayedWord is null
+            ? string.Empty
+            : (LastPlayedWord.PlayedBySlot == 1 ? _game.Player1.DisplayName : _game.Player2.DisplayName);
+
+    private bool IsShowingLastWord =>
+        LastPlayedWord is not null
+        && _game?.PendingProposal is null
+        && _placedCell is null
+        && _path.Count == 0;
+
     private CellCoordDto? DisplayPlacedCell =>
-        _game?.PendingProposal?.Placement ?? _placedCell;
+        _game?.PendingProposal?.Placement
+        ?? _placedCell
+        ?? (IsShowingLastWord ? LastPlayedWord?.Placement : null);
 
     private string? DisplayPlacedLetter =>
-        _game?.PendingProposal?.Letter ?? _placedLetter;
+        _game?.PendingProposal?.Letter
+        ?? _placedLetter
+        ?? (IsShowingLastWord ? LastPlayedWord?.Letter : null);
 
     private IReadOnlyList<CellCoordDto> DisplayPath =>
-        _game?.PendingProposal is not null ? _game.PendingProposal.Path : _path;
+        _game?.PendingProposal is not null
+            ? _game.PendingProposal.Path
+            : (_path.Count > 0 || _placedCell is not null
+                ? _path
+                : (IsShowingLastWord ? LastPlayedWord!.Path : []));
 
     private string CurrentWord
     {
@@ -306,8 +416,17 @@ else
     {
         _loading = true;
         _endDialogDismissed = false;
+        _chatOpen = false;
+        _defOpen = false;
+        _chatMessages.Clear();
+        _unreadChatCount = 0;
+        _chatPreviewMessage = null;
         ResetTurnDraft();
         await LoadGameAsync();
+        if (_game is not null)
+        {
+            await LoadChatAsync();
+        }
     }
 
     protected override async Task OnInitializedAsync()
@@ -315,6 +434,7 @@ else
         Hub.GameUpdated += OnGameUpdated;
         Hub.GameDeleted += OnGameDeleted;
         Hub.ProfilesUpdated += OnProfilesUpdated;
+        Hub.ChatMessageReceived += OnChatMessageReceived;
         Hub.ConnectionChanged += OnConnectionChanged;
         _resumeRef = DotNetObjectReference.Create(this);
         await Js.AttachResumeListenerAsync(_resumeRef);
@@ -325,6 +445,10 @@ else
     {
         await Hub.EnsureConnectedAsync();
         await LoadGameAsync();
+        if (_game is not null)
+        {
+            await LoadChatAsync();
+        }
         StateHasChanged();
     }
 
@@ -630,8 +754,185 @@ else
         InvokeAsync(async () =>
         {
             await LoadGameAsync();
+            if (_game is not null)
+            {
+                await LoadChatAsync();
+            }
             StateHasChanged();
         });
+    }
+
+    private async Task LoadChatAsync()
+    {
+        var result = await Api.GetChatAsync(GameId);
+        if (!result.IsSuccess || result.Value is null)
+        {
+            return;
+        }
+
+        _chatMessages.Clear();
+        _chatMessages.AddRange(result.Value.Messages);
+        await RecomputeUnreadCountAsync();
+    }
+
+    private async Task RecomputeUnreadCountAsync()
+    {
+        if (_game is null || _chatOpen || _chatMessages.Count == 0)
+        {
+            _unreadChatCount = 0;
+            return;
+        }
+
+        var lastReadId = await Js.GetLastReadChatIdAsync(_game.GameId, _game.ViewerSlot);
+        if (string.IsNullOrEmpty(lastReadId))
+        {
+            _unreadChatCount = _chatMessages.Count(m => m.SenderSlot != _game.ViewerSlot);
+            return;
+        }
+
+        var seenIdx = _chatMessages.FindLastIndex(m => string.Equals(m.MessageId.ToString(), lastReadId, StringComparison.OrdinalIgnoreCase));
+        if (seenIdx < 0)
+        {
+            _unreadChatCount = _chatMessages.Count(m => m.SenderSlot != _game.ViewerSlot);
+            return;
+        }
+
+        _unreadChatCount = _chatMessages
+            .Skip(seenIdx + 1)
+            .Count(m => m.SenderSlot != _game.ViewerSlot);
+    }
+
+    private async Task OpenChatAsync()
+    {
+        _chatPreviewMessage = null;
+        _previewCts?.Cancel();
+        _chatError = null;
+        _chatOpen = true;
+        _unreadChatCount = 0;
+
+        if (_game is not null && _chatMessages.Count > 0)
+        {
+            await Js.SetLastReadChatIdAsync(_game.GameId, _game.ViewerSlot, _chatMessages[^1].MessageId.ToString());
+        }
+    }
+
+    private async Task SendChatMessageAsync(string text)
+    {
+        if (_game is null) return;
+        _chatSending = true;
+        _chatError = null;
+        try
+        {
+            var messageId = Guid.NewGuid();
+            var result = await Api.SendChatMessageAsync(_game.GameId, new SendChatMessageRequest(messageId, text));
+            if (result.IsSuccess && result.Value is not null)
+            {
+                UpsertChatMessage(result.Value);
+                await Js.SetLastReadChatIdAsync(_game.GameId, _game.ViewerSlot, result.Value.MessageId.ToString());
+            }
+            else
+            {
+                _chatError = result.Error?.Message ?? "Не удалось отправить сообщение.";
+            }
+        }
+        finally
+        {
+            _chatSending = false;
+        }
+    }
+
+    private void OnChatMessageReceived(ChatMessageDto message)
+    {
+        if (!string.Equals(message.GameId, GameId, StringComparison.Ordinal)) return;
+
+        InvokeAsync(async () =>
+        {
+            var isNew = UpsertChatMessage(message);
+            if (!isNew || _game is null) return;
+
+            if (_chatOpen)
+            {
+                _unreadChatCount = 0;
+                await Js.SetLastReadChatIdAsync(_game.GameId, _game.ViewerSlot, message.MessageId.ToString());
+            }
+            else if (message.SenderSlot != _game.ViewerSlot)
+            {
+                _unreadChatCount++;
+                ShowChatPreview(message);
+            }
+
+            StateHasChanged();
+        });
+    }
+
+    private bool UpsertChatMessage(ChatMessageDto message)
+    {
+        if (_chatMessages.Any(m => m.MessageId == message.MessageId))
+        {
+            return false;
+        }
+
+        _chatMessages.Add(message);
+        if (_chatMessages.Count > 200)
+        {
+            _chatMessages.RemoveRange(0, _chatMessages.Count - 200);
+        }
+
+        return true;
+    }
+
+    private void ShowChatPreview(ChatMessageDto message)
+    {
+        _previewCts?.Cancel();
+        _previewCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        _previewCts = cts;
+        _chatPreviewMessage = message;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(TimeSpan.FromSeconds(5), cts.Token);
+                await InvokeAsync(() =>
+                {
+                    if (_chatPreviewMessage?.MessageId == message.MessageId)
+                    {
+                        _chatPreviewMessage = null;
+                        StateHasChanged();
+                    }
+                });
+            }
+            catch (OperationCanceledException)
+            {
+                // Ignored when replaced or opened.
+            }
+        });
+    }
+
+    private Task HandleInspectWordAsync((string Word, string? Subtitle) payload) =>
+        OpenDefinitionAsync(payload.Word, payload.Subtitle);
+
+    private async Task OpenDefinitionAsync(string word, string? subtitle)
+    {
+        _defWord = word;
+        _defSubtitle = subtitle;
+        _defLookup = null;
+        _defError = null;
+        _defLoading = true;
+        _defOpen = true;
+        StateHasChanged();
+
+        var result = await Api.GetWordDefinitionAsync(word);
+        _defLoading = false;
+        if (result.IsSuccess && result.Value is not null)
+        {
+            _defLookup = result.Value;
+        }
+        else
+        {
+            _defError = result.Error?.Message ?? "Не удалось загрузить толкование.";
+        }
     }
 
     private async Task ResignAsync()
@@ -747,7 +1048,10 @@ else
         Hub.GameUpdated -= OnGameUpdated;
         Hub.GameDeleted -= OnGameDeleted;
         Hub.ProfilesUpdated -= OnProfilesUpdated;
+        Hub.ChatMessageReceived -= OnChatMessageReceived;
         Hub.ConnectionChanged -= OnConnectionChanged;
+        _previewCts?.Cancel();
+        _previewCts?.Dispose();
         try
         {
             await Js.DetachResumeListenerAsync();

@@ -48,7 +48,8 @@ public sealed class GameHub : Hub<IGameClient>
 
 public sealed class SignalRGameNotifier(
     IHubContext<GameHub, IGameClient> hubContext,
-    IPlayerProfileStore profileStore) : IGameNotifier
+    IPlayerProfileStore profileStore,
+    IUserDirectory userDirectory) : IGameNotifier
 {
     public async Task NotifyGameUpdatedAsync(Game game, CancellationToken cancellationToken = default)
     {
@@ -77,4 +78,18 @@ public sealed class SignalRGameNotifier(
         Task.WhenAll(
             hubContext.Clients.Group(GameHub.PlayerGroup(player1Id)).OnProfilesUpdated(),
             hubContext.Clients.Group(GameHub.PlayerGroup(player2Id)).OnProfilesUpdated());
+
+    public async Task NotifyChatMessageAsync(
+        GameId gameId,
+        PlayerId player1Id,
+        PlayerId player2Id,
+        ChatMessage message,
+        CancellationToken cancellationToken = default)
+    {
+        var customizations = await profileStore.GetCustomizationsAsync(cancellationToken);
+        var dto = ContractMapper.ToChatMessageDto(message, userDirectory, customizations);
+        await Task.WhenAll(
+            hubContext.Clients.Group(GameHub.PlayerGroup(player1Id)).OnChatMessageReceived(dto),
+            hubContext.Clients.Group(GameHub.PlayerGroup(player2Id)).OnChatMessageReceived(dto));
+    }
 }

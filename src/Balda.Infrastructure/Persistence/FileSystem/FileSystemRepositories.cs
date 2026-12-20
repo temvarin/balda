@@ -542,3 +542,121 @@ public sealed class FileSystemPlayerProfileStore : IPlayerProfileStore, IDisposa
 
     public void Dispose() => _lock.Dispose();
 }
+
+public sealed class FileSystemGameChatRepository : IGameChatRepository, IDisposable
+{
+    private readonly string _gamesDir;
+    private readonly ConcurrentDictionary<string, SemaphoreSlim> _locks = new(StringComparer.Ordinal);
+
+    public FileSystemGameChatRepository(string rootPath)
+    {
+        _gamesDir = Path.Combine(Path.GetFullPath(rootPath), "games");
+        Directory.CreateDirectory(_gamesDir);
+    }
+
+    public async Task<IReadOnlyList<ChatMessage>> GetMessagesAsync(
+        GameId gameId,
+        CancellationToken cancellationToken = default)
+    {
+        var gate = GetLock(gameId.Value);
+        await gate.WaitAsync(cancellationToken);
+        try
+        {
+            var doc = await ReadCoreAsync(gameId, cancellationToken);
+            return doc.Messages
+                .Select(m => new ChatMessage(m.MessageId, gameId, (PlayerSlot)m.SenderSlot, m.Text, m.SentAtUtc))
+                .ToArray();
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    public async Task<ChatMessage> AppendAsync(
+        ChatMessage message,
+        CancellationToken cancellationToken = default)
+    {
+        var gate = GetLock(message.GameId.Value);
+        await gate.WaitAsync(cancellationToken);
+        try
+        {
+            var doc = await ReadCoreAsync(message.GameId, cancellationToken);
+            var existing = doc.Messages.FirstOrDefault(m => m.MessageId == message.MessageId);
+            if (existing is not null)
+            {
+                return new ChatMessage(
+                    existing.MessageId,
+                    message.GameId,
+                    (PlayerSlot)existing.SenderSlot,
+                    existing.Text,
+                    existing.SentAtUtc);
+            }
+
+            doc.Messages.Add(new ChatMessageDocument
+            {
+                MessageId = message.MessageId,
+                SenderSlot = (int)message.SenderSlot,
+                Text = message.Text,
+                SentAtUtc = message.SentAtUtc,
+            });
+
+            if (doc.Messages.Count > ChatRules.MaxStoredMessages)
+            {
+                doc.Messages.RemoveRange(0, doc.Messages.Count - ChatRules.MaxStoredMessages);
+            }
+
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(doc, PersistenceJson.Options);
+            await FileSystemGameRepository.AtomicWriteAsync(GetPath(message.GameId), bytes, cancellationToken);
+            return message;
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    public async Task DeleteAsync(GameId gameId, CancellationToken cancellationToken = default)
+    {
+        var path = GetPath(gameId);
+        var gate = GetLock(gameId.Value);
+        await gate.WaitAsync(cancellationToken);
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    private async Task<GameChatDocument> ReadCoreAsync(GameId gameId, CancellationToken cancellationToken)
+    {
+        var path = GetPath(gameId);
+        if (!File.Exists(path))
+        {
+            return new GameChatDocument();
+        }
+
+        var bytes = await File.ReadAllBytesAsync(path, cancellationToken);
+        return JsonSerializer.Deserialize<GameChatDocument>(bytes, PersistenceJson.Options)
+            ?? new GameChatDocument();
+    }
+
+    private string GetPath(GameId gameId) => Path.Combine(_gamesDir, $"chat-{gameId.Value}.json");
+
+    private SemaphoreSlim GetLock(string key) =>
+        _locks.GetOrAdd(key, static _ => new SemaphoreSlim(1, 1));
+
+    public void Dispose()
+    {
+        foreach (var gate in _locks.Values)
+        {
+            gate.Dispose();
+        }
+    }
+}

@@ -24,3 +24,9 @@ Thumbs.db
 # Test results
 TestResults/
 coverage/
+
+# Proprietary dictionary sources & compiled binary lexicons (never commit)
+*.dsl
+*.dsl.dz
+*.blx
+verification-report.json

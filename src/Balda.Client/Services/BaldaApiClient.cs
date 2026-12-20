@@ -93,6 +93,18 @@ public sealed class BaldaApiClient(HttpClient httpClient)
     public Task<ApiCallResult<HouseDictionaryDto>> DeleteHouseWordAsync(string word, CancellationToken ct = default) =>
         SendAsync<HouseDictionaryDto>(HttpMethod.Delete, $"/api/dictionary/custom/{Uri.EscapeDataString(word)}", body: null, ct);
 
+    public Task<ApiCallResult<WordDefinitionLookupDto>> GetWordDefinitionAsync(string word, CancellationToken ct = default) =>
+        SendAsync<WordDefinitionLookupDto>(HttpMethod.Get, $"/api/dictionary/define/{Uri.EscapeDataString(word)}", body: null, ct);
+
+    public Task<ApiCallResult<GameChatDto>> GetChatAsync(string gameId, CancellationToken ct = default) =>
+        SendAsync<GameChatDto>(HttpMethod.Get, $"/api/games/{Uri.EscapeDataString(gameId)}/chat", body: null, ct);
+
+    public Task<ApiCallResult<ChatMessageDto>> SendChatMessageAsync(
+        string gameId,
+        SendChatMessageRequest request,
+        CancellationToken ct = default) =>
+        SendAsync<ChatMessageDto>(HttpMethod.Post, $"/api/games/{Uri.EscapeDataString(gameId)}/chat", request, ct);
+
     public Task<ApiCallResult<PushPublicKeyDto>> GetPushPublicKeyAsync(CancellationToken ct = default) =>
         SendAsync<PushPublicKeyDto>(HttpMethod.Get, "/api/push/public-key", body: null, ct);
 

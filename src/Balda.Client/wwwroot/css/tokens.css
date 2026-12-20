@@ -86,7 +86,8 @@
 /* Player-chosen accent palettes (WCAG AA tuned for Warm Paper & Ink Light + Dark) */
 [data-p-color="terracotta"],
 [data-path-color="terracotta"],
-[data-new-color="terracotta"] {
+[data-new-color="terracotta"],
+[data-last-word-color="terracotta"] {
   --p-accent: light-dark(#c25532, #ec7d58);
   --p-hover: light-dark(#a94525, #f09272);
   --p-bg: light-dark(#faeae4, #3e261e);
@@ -97,7 +98,8 @@
 
 [data-p-color="teal"],
 [data-path-color="teal"],
-[data-new-color="teal"] {
+[data-new-color="teal"],
+[data-last-word-color="teal"] {
   --p-accent: light-dark(#1f6f6b, #4ec3bc);
   --p-hover: light-dark(#175955, #6cd2cb);
   --p-bg: light-dark(#e4f3f2, #173836);
@@ -108,7 +110,8 @@
 
 [data-p-color="plum"],
 [data-path-color="plum"],
-[data-new-color="plum"] {
+[data-new-color="plum"],
+[data-last-word-color="plum"] {
   --p-accent: light-dark(#7d3f75, #d588ca);
   --p-hover: light-dark(#673260, #e1a1d8);
   --p-bg: light-dark(#f4e8f3, #3a2237);
@@ -119,7 +122,8 @@
 
 [data-p-color="cobalt"],
 [data-path-color="cobalt"],
-[data-new-color="cobalt"] {
+[data-new-color="cobalt"],
+[data-last-word-color="cobalt"] {
   --p-accent: light-dark(#2c5ea8, #6ea3f0);
   --p-hover: light-dark(#224c8a, #8db7f5);
   --p-bg: light-dark(#e7effa, #1d2d45);
@@ -130,7 +134,8 @@
 
 [data-p-color="olive"],
 [data-path-color="olive"],
-[data-new-color="olive"] {
+[data-new-color="olive"],
+[data-last-word-color="olive"] {
   --p-accent: light-dark(#556b2f, #a3c267);
   --p-hover: light-dark(#445724, #b5d082);
   --p-bg: light-dark(#eef3e4, #28331a);
@@ -141,7 +146,8 @@
 
 [data-p-color="ochre"],
 [data-path-color="ochre"],
-[data-new-color="ochre"] {
+[data-new-color="ochre"],
+[data-last-word-color="ochre"] {
   --p-accent: light-dark(#a46818, #e6b05c);
   --p-hover: light-dark(#895511, #edc27d);
   --p-bg: light-dark(#f8efe0, #3a2b17);
@@ -152,7 +158,8 @@
 
 [data-p-color="crimson"],
 [data-path-color="crimson"],
-[data-new-color="crimson"] {
+[data-new-color="crimson"],
+[data-last-word-color="crimson"] {
   --p-accent: light-dark(#a83446, #e87283);
   --p-hover: light-dark(#8b2837, #ee8f9d);
   --p-bg: light-dark(#f9e8eb, #3d1f25);
@@ -163,7 +170,8 @@
 
 [data-p-color="indigo"],
 [data-path-color="indigo"],
-[data-new-color="indigo"] {
+[data-new-color="indigo"],
+[data-last-word-color="indigo"] {
   --p-accent: light-dark(#4e4fa6, #9698e8);
   --p-hover: light-dark(#3f4089, #acaeef);
   --p-bg: light-dark(#ececfa, #252645);

@@ -52,6 +52,12 @@ public interface IWordDictionary
     string PickSeedWord(BoardSize size, IReadOnlySet<string> recentlyUsedSeeds);
 }
 
+public interface IWordDefinitionProvider
+{
+    string SourceName { get; }
+    ValueTask<WordDefinition?> GetDefinitionAsync(string normalizedWord, CancellationToken cancellationToken = default);
+}
+
 public interface IHouseDictionaryStore
 {
     Task<IReadOnlyList<string>> GetWordsAsync(CancellationToken cancellationToken = default);
@@ -69,11 +75,19 @@ public interface IGameRepository
     Task<IReadOnlyList<GameSummary>> ListSummariesAsync(CancellationToken cancellationToken = default);
 }
 
+public interface IGameChatRepository
+{
+    Task<IReadOnlyList<ChatMessage>> GetMessagesAsync(GameId gameId, CancellationToken cancellationToken = default);
+    Task<ChatMessage> AppendAsync(ChatMessage message, CancellationToken cancellationToken = default);
+    Task DeleteAsync(GameId gameId, CancellationToken cancellationToken = default);
+}
+
 public interface IGameNotifier
 {
     Task NotifyGameUpdatedAsync(Game game, CancellationToken cancellationToken = default);
     Task NotifyGameDeletedAsync(GameId gameId, PlayerId player1Id, PlayerId player2Id, CancellationToken cancellationToken = default);
     Task NotifyProfilesUpdatedAsync(PlayerId player1Id, PlayerId player2Id, CancellationToken cancellationToken = default);
+    Task NotifyChatMessageAsync(GameId gameId, PlayerId player1Id, PlayerId player2Id, ChatMessage message, CancellationToken cancellationToken = default);
 }
 
 public interface IPushSubscriptionStore

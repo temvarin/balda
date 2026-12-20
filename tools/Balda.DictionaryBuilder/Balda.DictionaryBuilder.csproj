@@ -4,4 +4,8 @@
     <RootNamespace>Balda.DictionaryBuilder</RootNamespace>
     <AssemblyName>Balda.DictionaryBuilder</AssemblyName>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Balda.Domain\Balda.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Balda.Infrastructure\Balda.Infrastructure.csproj" />
+  </ItemGroup>
 </Project>

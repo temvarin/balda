@@ -31,32 +31,71 @@
   @if (_tab == "words" && Game is not null)
   {
     <div class="settings-group">
-      <div class="hint-text">Стартовое слово: <strong>@Game.SeedWord</strong></div>
+      <button type="button"
+              class="seed-word-btn"
+              @onclick='() => InspectWordAsync(Game.SeedWord, "стартовое слово")'>
+        <span>Стартовое слово: <strong>@Game.SeedWord</strong></span>
+        <span class="word-info-icon" aria-hidden="true">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="10" />
+            <line x1="12" y1="16" x2="12" y2="12" />
+            <line x1="12" y1="8" x2="12.01" y2="8" />
+          </svg>
+        </span>
+      </button>
       <div class="words-columns">
         <div>
-          <div class="words-col-title">@Game.Player1.DisplayName (@Game.Player1.Score)</div>
+          <div class="words-col-title" data-p-color="@Game.Player1.ColorKey" style="color: var(--p-text);">@Game.Player1.DisplayName (@Game.Player1.Score)</div>
           @foreach (var w in Game.PlayedWords.Where(w => w.PlayedBySlot == 1))
           {
-            <div class="word-item">
-              <span>@w.Word @(w.WasApprovedManually ? "✓" : "")</span>
-              <span class="word-item-pts">+@w.Points</span>
-            </div>
+            var word = w;
+            <button type="button"
+                    class="word-item-btn"
+                    @onclick='() => InspectWordAsync(word.Word, $"сыграл(а) {Game.Player1.DisplayName} (+{word.Points})")'>
+              <span>@word.Word @(word.WasApprovedManually ? "✓" : "")</span>
+              <span class="word-item-right">
+                <span class="word-item-pts">+@word.Points</span>
+                <span class="word-info-icon" aria-hidden="true">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="10" />
+                    <line x1="12" y1="16" x2="12" y2="12" />
+                    <line x1="12" y1="8" x2="12.01" y2="8" />
+                  </svg>
+                </span>
+              </span>
+            </button>
           }
         </div>
         <div>
-          <div class="words-col-title">@Game.Player2.DisplayName (@Game.Player2.Score)</div>
+          <div class="words-col-title" data-p-color="@Game.Player2.ColorKey" style="color: var(--p-text);">@Game.Player2.DisplayName (@Game.Player2.Score)</div>
           @foreach (var w in Game.PlayedWords.Where(w => w.PlayedBySlot == 2))
           {
-            <div class="word-item">
-              <span>@w.Word @(w.WasApprovedManually ? "✓" : "")</span>
-              <span class="word-item-pts">+@w.Points</span>
-            </div>
+            var word = w;
+            <button type="button"
+                    class="word-item-btn"
+                    @onclick='() => InspectWordAsync(word.Word, $"сыграл(а) {Game.Player2.DisplayName} (+{word.Points})")'>
+              <span>@word.Word @(word.WasApprovedManually ? "✓" : "")</span>
+              <span class="word-item-right">
+                <span class="word-item-pts">+@word.Points</span>
+                <span class="word-info-icon" aria-hidden="true">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="12" cy="12" r="10" />
+                    <line x1="12" y1="16" x2="12" y2="12" />
+                    <line x1="12" y1="8" x2="12.01" y2="8" />
+                  </svg>
+                </span>
+              </span>
+            </button>
           }
         </div>
       </div>
       @if (Game.PlayedWords.Count == 0)
       {
         <p class="hint-text">Сыгранных слов пока нет.</p>
+      }
+      else
+      {
+        <p class="hint-text" style="text-align:center;">Нажмите на любое слово, чтобы открыть толкование</p>
       }
     </div>
   }
@@ -248,6 +287,7 @@
     [Parameter] public EventCallback OnDeleteGame { get; set; }
     [Parameter] public EventCallback<string> OnDisplayNameChanged { get; set; }
     [Parameter] public EventCallback<string> OnColorChanged { get; set; }
+    [Parameter] public EventCallback<(string Word, string? Subtitle)> OnInspectWord { get; set; }
 
     private ElementReference _dialogRef;
     private bool _renderedOpen;
@@ -448,7 +488,12 @@
         }
     }
 
-    private async Task DeleteHouseWordAsync(string word)
+    private Task DeleteHouseWordAsync(string word) => DeleteHouseWordCoreAsync(word);
+
+    private Task InspectWordAsync(string word, string? subtitle) =>
+        OnInspectWord.InvokeAsync((word, subtitle));
+
+    private async Task DeleteHouseWordCoreAsync(string word)
     {
         var result = await Api.DeleteHouseWordAsync(word);
         if (result.IsSuccess && result.Value is not null)

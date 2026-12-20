@@ -1,0 +1,170 @@
+@inject BaldaJsInterop Js
+
+<dialog @ref="_dialogRef"
+        class="balda-dialog bottom-sheet definition-dialog"
+        closedby="any"
+        aria-labelledby="def-dialog-title"
+        @onclose="HandleNativeClose">
+  <div class="sheet-handle" aria-hidden="true"></div>
+  <div class="dialog-header-row">
+    <div class="def-head-row">
+      <h1 id="def-dialog-title" class="def-word">@HeadingWord</h1>
+      @if (!string.IsNullOrEmpty(PrimaryGrammarBadge))
+      {
+        <span class="def-grammar-badge">@PrimaryGrammarBadge</span>
+      }
+    </div>
+    <button type="button"
+            class="btn btn-icon"
+            aria-label="Закрыть толкование"
+            @onclick="RequestCloseAsync">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+        <line x1="18" y1="6" x2="6" y2="18" />
+        <line x1="6" y1="6" x2="18" y2="18" />
+      </svg>
+    </button>
+  </div>
+
+  @if (!string.IsNullOrEmpty(SourceMetaLine))
+  {
+    <div class="def-source-meta">@SourceMetaLine</div>
+  }
+
+  <div class="def-body">
+    @if (IsLoading)
+    {
+      <p class="hint-text">Загрузка толкования…</p>
+    }
+    else if (Lookup is { Found: true, Definition: not null })
+    {
+      var def = Lookup.Definition;
+      @foreach (var homonym in def.Homonyms)
+      {
+        <section class="def-homonym">
+          @if (def.Homonyms.Count > 1 || !string.IsNullOrEmpty(homonym.Numeral))
+          {
+            <div class="def-homonym-header">
+              @if (!string.IsNullOrEmpty(homonym.Numeral))
+              {
+                <span>@homonym.Numeral</span>
+              }
+              <span class="def-grammar-badge">@homonym.GrammarLabel</span>
+            </div>
+          }
+          <ol class="def-senses">
+            @foreach (var sense in homonym.Senses)
+            {
+              <li>
+                @if (!string.IsNullOrEmpty(sense.StyleLabel))
+                {
+                  <span class="def-style-tag">@sense.StyleLabel</span>
+                }
+                <span>@sense.Text</span>
+              </li>
+            }
+          </ol>
+        </section>
+      }
+    }
+    else if (Lookup is { IsInHouseDictionary: true })
+    {
+      <p class="hint-text">Слово добавлено в «Наш словарь» вручную — толкования в словаре Ефремовой нет.</p>
+    }
+    else if (!string.IsNullOrEmpty(ErrorMessage))
+    {
+      <p class="hint-text">@ErrorMessage</p>
+    }
+    else
+    {
+      <p class="hint-text">Толкование не найдено.</p>
+    }
+  </div>
+
+  <div class="def-footer">
+    <button type="button" class="btn btn-secondary" autofocus @onclick="RequestCloseAsync">
+      Закрыть
+    </button>
+  </div>
+</dialog>
+
+@code {
+    [Parameter] public string Word { get; set; } = string.Empty;
+    [Parameter] public string? Subtitle { get; set; }
+    [Parameter] public WordDefinitionLookupDto? Lookup { get; set; }
+    [Parameter] public bool IsLoading { get; set; }
+    [Parameter] public string? ErrorMessage { get; set; }
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter] public EventCallback OnClosed { get; set; }
+
+    private ElementReference _dialogRef;
+    private bool _renderedOpen;
+    private bool _wasOpen;
+    private bool _suppressReopenUntilClosed;
+
+    private string HeadingWord =>
+        Lookup?.Definition?.DisplayHeadword.ToUpperInvariant()
+        ?? Word.ToUpperInvariant();
+
+    private string? PrimaryGrammarBadge =>
+        Lookup?.Definition?.Homonyms.Count == 1
+            ? Lookup.Definition.Homonyms[0].GrammarLabel
+            : null;
+
+    private string SourceMetaLine
+    {
+        get
+        {
+            var source = Lookup?.Definition?.SourceName;
+            if (!string.IsNullOrEmpty(source) && !string.IsNullOrEmpty(Subtitle))
+            {
+                return $"{source} · {Subtitle}";
+            }
+
+            return !string.IsNullOrEmpty(source) ? source : (Subtitle ?? string.Empty);
+        }
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (!IsOpen || !_wasOpen)
+        {
+            _suppressReopenUntilClosed = false;
+        }
+        _wasOpen = IsOpen;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (IsOpen && !string.IsNullOrEmpty(Word) && !_renderedOpen && !_suppressReopenUntilClosed)
+        {
+            _renderedOpen = true;
+            await Js.ShowModalAsync(_dialogRef);
+        }
+        else if ((!IsOpen || string.IsNullOrEmpty(Word)) && _renderedOpen)
+        {
+            _renderedOpen = false;
+            await Js.CloseDialogAsync(_dialogRef);
+        }
+    }
+
+    private async Task RequestCloseAsync()
+    {
+        _suppressReopenUntilClosed = true;
+        await OnClosed.InvokeAsync();
+        if (_renderedOpen)
+        {
+            _renderedOpen = false;
+            await Js.CloseDialogAsync(_dialogRef);
+        }
+    }
+
+    private async Task HandleNativeClose()
+    {
+        _renderedOpen = false;
+        if (IsOpen)
+        {
+            _suppressReopenUntilClosed = true;
+            await OnClosed.InvokeAsync();
+        }
+    }
+}

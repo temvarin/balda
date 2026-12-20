@@ -16,6 +16,7 @@ public interface IGameClient
     Task OnGameUpdated(GameSnapshotDto snapshot);
     Task OnGameDeleted(string gameId);
     Task OnProfilesUpdated();
+    Task OnChatMessageReceived(ChatMessageDto message);
 }
 
 public sealed record CurrentUserDto(
@@ -104,6 +105,40 @@ public sealed record LobbyDto(
     int HouseDictionaryCount);
 
 public sealed record HouseDictionaryDto(IReadOnlyList<string> Words);
+
+public sealed record ChatMessageDto(
+    Guid MessageId,
+    string GameId,
+    int SenderSlot,
+    string SenderDisplayName,
+    string SenderColorKey,
+    string Text,
+    DateTimeOffset SentAtUtc);
+
+public sealed record GameChatDto(
+    string GameId,
+    IReadOnlyList<ChatMessageDto> Messages);
+
+public sealed record SendChatMessageRequest(Guid MessageId, string Text);
+
+public sealed record WordSenseDto(string Text, string? StyleLabel);
+
+public sealed record WordHomonymDto(
+    string? Numeral,
+    string GrammarLabel,
+    IReadOnlyList<WordSenseDto> Senses);
+
+public sealed record WordDefinitionDto(
+    string Word,
+    string DisplayHeadword,
+    string SourceName,
+    IReadOnlyList<WordHomonymDto> Homonyms);
+
+public sealed record WordDefinitionLookupDto(
+    string Word,
+    bool Found,
+    WordDefinitionDto? Definition,
+    bool IsInHouseDictionary);
 
 public sealed record CreateGameRequest(int BoardSize);
 

@@ -1,7 +1,8 @@
 @inject BaldaJsInterop Js
 @implements IAsyncDisposable
 
-<div class="board-frame @(BoardSize == 7 ? "size-7" : "")">
+<div class="board-frame @(BoardSize == 7 ? "size-7" : "") @(IsGhostPath ? "ghost-track-scope" : "")"
+     data-last-word-color="@(IsGhostPath ? GhostColorKey : null)">
   <div class="balda-grid"
        @ref="_gridRef"
        role="grid"
@@ -17,10 +18,10 @@
         var letter = GetDisplayLetter(row, col);
         var isNew = PlacedCell == coord;
         var inPathIndex = GetPathIndex(coord);
-        var isPlacementSelected = PlacedCell == coord && string.IsNullOrEmpty(PlacedLetter);
-        var canPlace = IsMyTurn && PlacedCell is null && !HasBaseLetter(row, col) && IsAdjacentToOccupied(row, col);
+        var isPlacementSelected = !IsGhostPath && PlacedCell == coord && string.IsNullOrEmpty(PlacedLetter);
+        var canPlace = IsMyTurn && (PlacedCell is null || IsGhostPath) && !HasBaseLetter(row, col) && IsAdjacentToOccupied(row, col);
 
-        var css = BuildCellCss(letter, isNew, inPathIndex >= 0, isPlacementSelected, canPlace);
+        var css = BuildCellCss(letter, isNew, inPathIndex >= 0, isPlacementSelected, canPlace, IsGhostPath);
         var ariaLabel = BuildCellAriaLabel(row, col, letter, isNew, inPathIndex, canPlace);
 
         <button type="button"
@@ -36,7 +37,7 @@
           }
           @if (isNew && !string.IsNullOrEmpty(PlacedLetter))
           {
-            <span class="new-plus-badge" aria-hidden="true">+</span>
+            <span class="@(IsGhostPath ? "ghost-plus-badge" : "new-plus-badge")" aria-hidden="true">+</span>
           }
         </button>
       }
@@ -57,7 +58,7 @@
         var pathData = GetChevronSvgPath(dr, dc);
         var viewBox = dc != 0 ? "0 0 12 16" : "0 0 16 12";
 
-        <div class="track-bridge" style="@style">
+        <div class="track-bridge @(IsGhostPath ? "ghost" : "")" style="@style">
           <svg viewBox="@viewBox" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <path d="@pathData" />
           </svg>
@@ -72,6 +73,8 @@
     [Parameter, EditorRequired] public string FlatBoard { get; set; } = string.Empty;
     [Parameter] public bool IsMyTurn { get; set; }
     [Parameter] public bool ShowReadOnlyHighlight { get; set; }
+    [Parameter] public bool IsGhostPath { get; set; }
+    [Parameter] public string? GhostColorKey { get; set; }
     [Parameter] public CellCoordDto? PlacedCell { get; set; }
     [Parameter] public string? PlacedLetter { get; set; }
     [Parameter] public IReadOnlyList<CellCoordDto> ActivePath { get; set; } = [];
@@ -105,7 +108,7 @@
         _pointerDownCell = coord;
 
         // If a letter is already placed and user presses a filled cell, begin drag-trace immediately.
-        if (!string.IsNullOrEmpty(PlacedLetter) && !string.IsNullOrEmpty(GetDisplayLetter(row, col)))
+        if (!IsGhostPath && !string.IsNullOrEmpty(PlacedLetter) && !string.IsNullOrEmpty(GetDisplayLetter(row, col)))
         {
             _handledOnPointerDown = true;
             await OnPathCellEntered.InvokeAsync(coord);
@@ -115,7 +118,7 @@
     [JSInvokable]
     public async Task OnPointerCellEnter(int row, int col)
     {
-        if (!IsMyTurn || string.IsNullOrEmpty(PlacedLetter)) return;
+        if (!IsMyTurn || IsGhostPath || string.IsNullOrEmpty(PlacedLetter)) return;
         _didDragMove = true;
         var coord = new CellCoordDto(row, col);
         if (!string.IsNullOrEmpty(GetDisplayLetter(row, col)))
@@ -183,14 +186,14 @@
         return -1;
     }
 
-    private static string BuildCellCss(string letter, bool isNew, bool inPath, bool isPlacementSelected, bool canPlace)
+    private static string BuildCellCss(string letter, bool isNew, bool inPath, bool isPlacementSelected, bool canPlace, bool isGhostPath)
     {
         var classes = new List<string> { "balda-cell" };
         if (!string.IsNullOrEmpty(letter)) classes.Add("has-letter");
         if (canPlace && !isPlacementSelected) classes.Add("can-place");
         if (isPlacementSelected) classes.Add("placement-selected");
-        if (inPath) classes.Add("in-path");
-        if (isNew && !string.IsNullOrEmpty(letter)) classes.Add("is-new-letter");
+        if (inPath) classes.Add(isGhostPath ? "in-ghost-path" : "in-path");
+        if (isNew && !string.IsNullOrEmpty(letter)) classes.Add(isGhostPath ? "is-ghost-new-letter" : "is-new-letter");
         return string.Join(' ', classes);
     }
 

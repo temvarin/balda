@@ -531,3 +531,108 @@ public sealed class BlobPlayerProfileStore(BlobServiceClient blobServiceClient) 
         }
     }
 }
+
+public sealed class BlobGameChatRepository(BlobServiceClient blobServiceClient) : IGameChatRepository
+{
+    private const int MaxRetries = 3;
+    private readonly BlobContainerClient _container = blobServiceClient.GetBlobContainerClient(BlobContainers.Games);
+
+    public async Task<IReadOnlyList<ChatMessage>> GetMessagesAsync(
+        GameId gameId,
+        CancellationToken cancellationToken = default)
+    {
+        var (doc, _) = await ReadAsync(gameId, cancellationToken);
+        return doc.Messages
+            .Select(m => new ChatMessage(m.MessageId, gameId, (PlayerSlot)m.SenderSlot, m.Text, m.SentAtUtc))
+            .ToArray();
+    }
+
+    public async Task<ChatMessage> AppendAsync(
+        ChatMessage message,
+        CancellationToken cancellationToken = default)
+    {
+        await _container.CreateIfNotExistsAsync(cancellationToken: cancellationToken);
+        var blob = _container.GetBlobClient(GetBlobName(message.GameId));
+
+        for (var attempt = 0; attempt < MaxRetries; attempt++)
+        {
+            var (doc, etag) = await ReadAsync(message.GameId, cancellationToken);
+            var existing = doc.Messages.FirstOrDefault(m => m.MessageId == message.MessageId);
+            if (existing is not null)
+            {
+                return new ChatMessage(
+                    existing.MessageId,
+                    message.GameId,
+                    (PlayerSlot)existing.SenderSlot,
+                    existing.Text,
+                    existing.SentAtUtc);
+            }
+
+            doc.Messages.Add(new ChatMessageDocument
+            {
+                MessageId = message.MessageId,
+                SenderSlot = (int)message.SenderSlot,
+                Text = message.Text,
+                SentAtUtc = message.SentAtUtc,
+            });
+
+            if (doc.Messages.Count > ChatRules.MaxStoredMessages)
+            {
+                doc.Messages.RemoveRange(0, doc.Messages.Count - ChatRules.MaxStoredMessages);
+            }
+
+            var payload = BinaryData.FromObjectAsJson(doc, PersistenceJson.Options);
+            var conditions = etag.HasValue
+                ? new BlobRequestConditions { IfMatch = etag.Value }
+                : new BlobRequestConditions { IfNoneMatch = ETag.All };
+
+            try
+            {
+                await blob.UploadAsync(
+                    payload,
+                    new BlobUploadOptions
+                    {
+                        HttpHeaders = new BlobHttpHeaders { ContentType = "application/json; charset=utf-8" },
+                        Conditions = conditions,
+                    },
+                    cancellationToken);
+                return message;
+            }
+            catch (RequestFailedException ex) when (ex.Status is (int)HttpStatusCode.PreconditionFailed or (int)HttpStatusCode.Conflict)
+            {
+                if (attempt == MaxRetries - 1)
+                {
+                    throw new ConcurrencyConflictException("Failed to append chat message after retries.", ex);
+                }
+            }
+        }
+
+        return message;
+    }
+
+    public async Task DeleteAsync(GameId gameId, CancellationToken cancellationToken = default)
+    {
+        var blob = _container.GetBlobClient(GetBlobName(gameId));
+        await blob.DeleteIfExistsAsync(cancellationToken: cancellationToken);
+    }
+
+    private async Task<(GameChatDocument Document, ETag? ETag)> ReadAsync(
+        GameId gameId,
+        CancellationToken cancellationToken)
+    {
+        var blob = _container.GetBlobClient(GetBlobName(gameId));
+        try
+        {
+            var response = await blob.DownloadContentAsync(cancellationToken);
+            var doc = response.Value.Content.ToObjectFromJson<GameChatDocument>(PersistenceJson.Options)
+                ?? new GameChatDocument();
+            return (doc, response.Value.Details.ETag);
+        }
+        catch (RequestFailedException ex) when (ex.Status == (int)HttpStatusCode.NotFound)
+        {
+            return (new GameChatDocument(), null);
+        }
+    }
+
+    private static string GetBlobName(GameId gameId) => $"chat-{gameId.Value}.json";
+}

@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using Balda.Contracts;
+using Balda.Domain.Model;
 using Balda.Infrastructure.Dictionary;
 using Balda.Server.Auth;
 using Microsoft.AspNetCore.Authentication;
@@ -47,6 +48,55 @@ public sealed class DictionaryIntegrityTests
             Assert.Equal(7, seed.Length);
             Assert.True(dict.Contains(seed), $"Seed7 '{seed}' missing from dictionary");
         });
+    }
+
+    [Fact]
+    public async Task BinaryLexicon_RoundTripsDefinitions_WithYoAndStressPreserved()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"balda-blx-test-{Guid.NewGuid():N}.blx");
+        try
+        {
+            var entries = new[]
+            {
+                new WordDefinition(
+                    "КОФЕ",
+                    "ко\u0301фе",
+                    "Толковый словарь Ефремовой",
+                    [new WordHomonym(null, "нескл. м.", [new WordSense("Напиток из зёрен.", null)])]),
+                new WordDefinition(
+                    "ЕЖ",
+                    "ёж",
+                    "Толковый словарь Ефремовой",
+                    [new WordHomonym(null, "м.", [new WordSense("Колючее животное.", null)])]),
+            };
+
+            BinaryLexiconWriter.Write(path, "Толковый словарь Ефремовой", entries, blockSize: 1);
+
+            using var reader = BinaryLexiconReader.Open(path);
+            Assert.Equal(2, reader.WordCount);
+            Assert.Equal("Толковый словарь Ефремовой", reader.SourceName);
+            Assert.True(reader.Contains("кофе"));
+            Assert.True(reader.Contains("ёж"));
+            Assert.False(reader.Contains("песо"));
+
+            var coffee = await reader.GetDefinitionAsync("КОФЕ");
+            Assert.NotNull(coffee);
+            Assert.Equal("ко\u0301фе", coffee!.DisplayHeadword);
+            Assert.Equal("нескл. м.", coffee.Homonyms[0].GrammarLabel);
+
+            var hedgehog = await reader.GetDefinitionAsync("ёж");
+            Assert.NotNull(hedgehog);
+            Assert.Equal("ёж", hedgehog!.DisplayHeadword);
+
+            Assert.Null(await reader.GetDefinitionAsync("НЕСУЩЕСТВУЕТ"));
+        }
+        finally
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
     }
 }
 
@@ -271,6 +321,55 @@ public sealed class ServerIntegrationTests : IDisposable
         var lobby = (await p1.GetFromJsonAsync<LobbyDto>("/api/lobby"))!;
         Assert.DoesNotContain(lobby.ActiveGames, g => g.GameId == game.GameId);
         Assert.DoesNotContain(lobby.CompletedGames, g => g.GameId == game.GameId);
+    }
+
+    [Fact]
+    public async Task GameChat_SupportsIdempotentSend_Validation_AndCleansUpOnGameDelete()
+    {
+        var p1 = CreateAuthenticatedClient(Player1Oid, "Артём");
+        var p2 = CreateAuthenticatedClient(Player2Oid, "Жена");
+
+        var createResp = await PostWithCsrfAsync(p1, "/api/games", new CreateGameRequest(5));
+        var game = (await createResp.Content.ReadFromJsonAsync<GameSnapshotDto>())!;
+
+        var emptyResp = await PostWithCsrfAsync(p1, $"/api/games/{game.GameId}/chat", new SendChatMessageRequest(Guid.NewGuid(), "   "));
+        Assert.Equal(HttpStatusCode.BadRequest, emptyResp.StatusCode);
+
+        var msgId = Guid.NewGuid();
+        var sendResp = await PostWithCsrfAsync(p1, $"/api/games/{game.GameId}/chat", new SendChatMessageRequest(msgId, "Привет, хорошая партия!"));
+        Assert.Equal(HttpStatusCode.OK, sendResp.StatusCode);
+        var sent = (await sendResp.Content.ReadFromJsonAsync<ChatMessageDto>())!;
+        Assert.Equal("Привет, хорошая партия!", sent.Text);
+        Assert.Equal(1, sent.SenderSlot);
+
+        // Retry with same MessageId is idempotent.
+        var retryResp = await PostWithCsrfAsync(p1, $"/api/games/{game.GameId}/chat", new SendChatMessageRequest(msgId, "Привет, хорошая партия!"));
+        Assert.Equal(HttpStatusCode.OK, retryResp.StatusCode);
+
+        var chat = (await p2.GetFromJsonAsync<GameChatDto>($"/api/games/{game.GameId}/chat"))!;
+        Assert.Single(chat.Messages);
+        Assert.Equal(msgId, chat.Messages[0].MessageId);
+
+        // Delete game cleans up companion chat history.
+        var deleteReq = new HttpRequestMessage(HttpMethod.Delete, $"/api/games/{game.GameId}");
+        deleteReq.Headers.Add(BaldaConstants.CsrfHeaderName, BaldaConstants.CsrfHeaderValue);
+        Assert.Equal(HttpStatusCode.NoContent, (await p1.SendAsync(deleteReq)).StatusCode);
+
+        var afterDeleteChat = await p2.GetAsync($"/api/games/{game.GameId}/chat");
+        Assert.Equal(HttpStatusCode.NotFound, afterDeleteChat.StatusCode);
+    }
+
+    [Fact]
+    public async Task DefineWord_ValidatesInput_AndReturnsLookupDto()
+    {
+        var p1 = CreateAuthenticatedClient(Player1Oid, "Артём");
+
+        var invalidResp = await p1.GetAsync("/api/dictionary/define/abc123");
+        Assert.Equal(HttpStatusCode.BadRequest, invalidResp.StatusCode);
+
+        var lookup = (await p1.GetFromJsonAsync<WordDefinitionLookupDto>($"/api/dictionary/define/{Uri.EscapeDataString("кофе")}"))!;
+        Assert.Equal("КОФЕ", lookup.Word);
+        Assert.False(lookup.IsInHouseDictionary);
     }
 
     private HttpClient CreateAuthenticatedClient(string oid, string name)

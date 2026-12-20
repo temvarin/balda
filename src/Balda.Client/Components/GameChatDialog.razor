@@ -1,0 +1,176 @@
+@inject BaldaJsInterop Js
+@implements IAsyncDisposable
+
+<dialog @ref="_dialogRef"
+        class="balda-dialog bottom-sheet chat-dialog"
+        closedby="any"
+        aria-labelledby="chat-dialog-title"
+        @onclose="HandleNativeClose">
+  <div class="sheet-handle" aria-hidden="true"></div>
+  <div class="dialog-header-row">
+    <h1 id="chat-dialog-title" class="section-heading">Чат партии</h1>
+    <button type="button"
+            class="btn btn-icon"
+            aria-label="Закрыть чат"
+            @onclick="RequestCloseAsync">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+        <line x1="18" y1="6" x2="6" y2="18" />
+        <line x1="6" y1="6" x2="18" y2="18" />
+      </svg>
+    </button>
+  </div>
+
+  <div @ref="_messagesRef" class="chat-messages" role="log" aria-live="polite" aria-label="Сообщения чата">
+    @if (Messages.Count == 0)
+    {
+      <div class="chat-empty">Пока сообщений нет. Напишите сопернику!</div>
+    }
+    else
+    {
+      @foreach (var msg in Messages)
+      {
+        var isMine = msg.SenderSlot == ViewerSlot;
+        <div class="chat-bubble @(isMine ? "mine" : "")" data-p-color="@msg.SenderColorKey">
+          <div class="chat-bubble-meta">
+            <span class="chat-sender">@msg.SenderDisplayName</span>
+            <span class="chat-time">@msg.SentAtUtc.ToLocalTime().ToString("HH:mm")</span>
+          </div>
+          <div class="chat-text">@msg.Text</div>
+        </div>
+      }
+    }
+  </div>
+
+  @if (!string.IsNullOrEmpty(ErrorMessage))
+  {
+    <p class="hint-text" style="color: var(--danger);">@ErrorMessage</p>
+  }
+
+  <form class="chat-composer" @onsubmit="SubmitAsync" @onsubmit:preventDefault="true">
+    <label for="chat-message-input" class="visually-hidden">Сообщение</label>
+    <textarea @ref="_textareaRef"
+              id="chat-message-input"
+              class="chat-input"
+              rows="1"
+              maxlength="500"
+              placeholder="Написать сообщение…"
+              @bind="_draft"
+              @bind:event="oninput"></textarea>
+    <button type="submit"
+            class="btn btn-path-primary chat-send-btn"
+            aria-label="Отправить сообщение"
+            disabled="@(IsSending || string.IsNullOrWhiteSpace(_draft))">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <line x1="22" y1="2" x2="11" y2="13" />
+        <polygon points="22 2 15 22 11 13 2 9 22 2" />
+      </svg>
+    </button>
+  </form>
+</dialog>
+
+@code {
+    [Parameter] public IReadOnlyList<ChatMessageDto> Messages { get; set; } = [];
+    [Parameter] public int ViewerSlot { get; set; }
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter] public bool IsSending { get; set; }
+    [Parameter] public string? ErrorMessage { get; set; }
+    [Parameter] public EventCallback OnClosed { get; set; }
+    [Parameter] public EventCallback<string> OnSendMessage { get; set; }
+
+    private ElementReference _dialogRef;
+    private ElementReference _messagesRef;
+    private ElementReference _textareaRef;
+    private DotNetObjectReference<GameChatDialog>? _selfRef;
+    private bool _renderedOpen;
+    private bool _wasOpen;
+    private bool _suppressReopenUntilClosed;
+    private bool _enterAttached;
+    private int _lastScrolledCount = -1;
+    private string _draft = string.Empty;
+
+    protected override void OnParametersSet()
+    {
+        if (!IsOpen || !_wasOpen)
+        {
+            _suppressReopenUntilClosed = false;
+        }
+        _wasOpen = IsOpen;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (IsOpen && !_renderedOpen && !_suppressReopenUntilClosed)
+        {
+            _renderedOpen = true;
+            _lastScrolledCount = -1;
+            await Js.ShowModalAsync(_dialogRef);
+            if (!_enterAttached)
+            {
+                _selfRef ??= DotNetObjectReference.Create(this);
+                await Js.AttachChatEnterSubmitAsync(_textareaRef, _selfRef);
+                _enterAttached = true;
+            }
+            await Js.ScrollToBottomAsync(_messagesRef);
+            _lastScrolledCount = Messages.Count;
+        }
+        else if (!IsOpen && _renderedOpen)
+        {
+            _renderedOpen = false;
+            await Js.CloseDialogAsync(_dialogRef);
+        }
+        else if (_renderedOpen && Messages.Count != _lastScrolledCount)
+        {
+            _lastScrolledCount = Messages.Count;
+            await Js.ScrollToBottomAsync(_messagesRef);
+        }
+    }
+
+    [JSInvokable]
+    public Task OnEnterPressed() => SubmitAsync();
+
+    private async Task SubmitAsync()
+    {
+        var text = _draft.Trim();
+        if (IsSending || text.Length == 0) return;
+        _draft = string.Empty;
+        await OnSendMessage.InvokeAsync(text);
+    }
+
+    private async Task RequestCloseAsync()
+    {
+        // Arm suppression BEFORE invoking OnClosed so intermediate renders while IsOpen is true never re-open.
+        _suppressReopenUntilClosed = true;
+        await OnClosed.InvokeAsync();
+        if (_renderedOpen)
+        {
+            _renderedOpen = false;
+            await Js.CloseDialogAsync(_dialogRef);
+        }
+    }
+
+    private async Task HandleNativeClose()
+    {
+        _renderedOpen = false;
+        if (IsOpen)
+        {
+            _suppressReopenUntilClosed = true;
+            await OnClosed.InvokeAsync();
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_enterAttached)
+        {
+            try
+            {
+                await Js.DetachChatEnterSubmitAsync(_textareaRef);
+            }
+            catch (JSDisconnectedException)
+            {
+                // Ignore during teardown.
+            }
+        }
+        _selfRef?.Dispose();
+    }
+}

@@ -374,6 +374,7 @@ public sealed class ResignGameHandler(
 
 public sealed class DeleteGameHandler(
     IGameRepository gameRepository,
+    IGameChatRepository chatRepository,
     IUserDirectory userDirectory,
     IGameNotifier gameNotifier,
     ILogger<DeleteGameHandler> logger)
@@ -397,6 +398,7 @@ public sealed class DeleteGameHandler(
 
         var game = stored.Value;
         await gameRepository.DeleteAsync(gameId, cancellationToken);
+        await chatRepository.DeleteAsync(gameId, cancellationToken);
         AppLogs.GameDeleted(logger, gameId.Value, (int)actor.Slot);
         await gameNotifier.NotifyGameDeletedAsync(game.Id, game.Player1.Id, game.Player2.Id, cancellationToken);
         return AppResult<bool>.Success(true);

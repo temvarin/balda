@@ -21,4 +21,7 @@ internal static partial class AppLogs
 
     [LoggerMessage(EventId = 1006, Level = LogLevel.Information, Message = "Game {GameId} deleted by slot {Slot} without score impact")]
     public static partial void GameDeleted(ILogger logger, string gameId, int slot);
+
+    [LoggerMessage(EventId = 1007, Level = LogLevel.Information, Message = "Game {GameId}: chat message sent by slot {Slot} ({Length} chars)")]
+    public static partial void ChatMessageSent(ILogger logger, string gameId, int slot, int length);
 }

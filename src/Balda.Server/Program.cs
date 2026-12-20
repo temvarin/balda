@@ -3,6 +3,7 @@ using Balda.Application.Handlers;
 using Balda.Contracts;
 using Balda.Domain.Ports;
 using Balda.Infrastructure;
+using Balda.Infrastructure.Dictionary;
 using Balda.Server.Auth;
 using Balda.Server.Endpoints;
 using Balda.Server.Realtime;
@@ -44,6 +45,8 @@ builder.Services.AddScoped<ResolveProposalHandler>();
 builder.Services.AddScoped<PassTurnHandler>();
 builder.Services.AddScoped<ResignGameHandler>();
 builder.Services.AddScoped<DeleteGameHandler>();
+builder.Services.AddScoped<GameChatHandler>();
+builder.Services.AddScoped<WordDefinitionHandler>();
 builder.Services.AddScoped<GetLobbyHandler>();
 builder.Services.AddScoped<GetGameHandler>();
 builder.Services.AddScoped<HouseDictionaryHandler>();
@@ -76,6 +79,8 @@ if (!string.IsNullOrWhiteSpace(builder.Configuration["APPLICATIONINSIGHTS_CONNEC
 }
 
 var app = builder.Build();
+
+await app.Services.GetRequiredService<OverlayRussianWordDictionary>().InitializeAsync();
 
 app.UseForwardedHeaders();
 

@@ -247,3 +247,55 @@ function urlBase64ToUint8Array(base64String) {
   }
   return out;
 }
+
+// Chat helpers (scroll-to-bottom, IME-safe Enter-to-submit, last-read tracking)
+const chatKeyHandlers = new WeakMap();
+
+export function scrollToBottom(el) {
+  if (!el) return;
+  requestAnimationFrame(() => {
+    el.scrollTop = el.scrollHeight;
+  });
+}
+
+export function attachChatEnterSubmit(textareaEl, dotNetRef) {
+  if (!textareaEl) return;
+  detachChatEnterSubmit(textareaEl);
+
+  const onKeyDown = (event) => {
+    // Only intercept hardware/desktop Enter; coarse mobile keyboards keep newline + explicit Send button.
+    if (window.matchMedia("(pointer: coarse)").matches) return;
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      // Guard IME composition (including Safari WebKit bug 165004 keyCode === 229 fallback).
+      if (event.isComposing || event.keyCode === 229) {
+        return;
+      }
+      dotNetRef.invokeMethodAsync("OnEnterPressed");
+    }
+  };
+
+  textareaEl.addEventListener("keydown", onKeyDown);
+  chatKeyHandlers.set(textareaEl, onKeyDown);
+}
+
+export function detachChatEnterSubmit(textareaEl) {
+  const handler = chatKeyHandlers.get(textareaEl);
+  if (!handler) return;
+  textareaEl.removeEventListener("keydown", handler);
+  chatKeyHandlers.delete(textareaEl);
+}
+
+export function getLastReadChatId(gameId, viewerSlot) {
+  try {
+    return localStorage.getItem(`balda-chat-read:${gameId}:${viewerSlot}`);
+  } catch (_) {
+    return null;
+  }
+}
+
+export function setLastReadChatId(gameId, viewerSlot, messageId) {
+  try {
+    localStorage.setItem(`balda-chat-read:${gameId}:${viewerSlot}`, messageId);
+  } catch (_) { /* ignore */ }
+}

@@ -14,6 +14,7 @@ public sealed class GameHubService(NavigationManager navigation) : IAsyncDisposa
     public event Action<GameSnapshotDto>? GameUpdated;
     public event Action<string>? GameDeleted;
     public event Action? ProfilesUpdated;
+    public event Action<ChatMessageDto>? ChatMessageReceived;
     public event Action<bool>? ConnectionChanged;
 
     public async Task EnsureConnectedAsync(CancellationToken ct = default)
@@ -32,6 +33,7 @@ public sealed class GameHubService(NavigationManager navigation) : IAsyncDisposa
                 _connection.On<GameSnapshotDto>("OnGameUpdated", snapshot => GameUpdated?.Invoke(snapshot));
                 _connection.On<string>("OnGameDeleted", gameId => GameDeleted?.Invoke(gameId));
                 _connection.On("OnProfilesUpdated", () => ProfilesUpdated?.Invoke());
+                _connection.On<ChatMessageDto>("OnChatMessageReceived", message => ChatMessageReceived?.Invoke(message));
                 _connection.Reconnecting += _ =>
                 {
                     ConnectionChanged?.Invoke(false);

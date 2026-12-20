@@ -8,6 +8,7 @@ using Balda.Infrastructure.Push;
 using Balda.Infrastructure.Users;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Balda.Infrastructure;
 
@@ -19,7 +20,13 @@ public static class InfrastructureServiceCollectionExtensions
     {
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<RussianWordDictionary>();
-        services.AddSingleton<IWordDictionary>(sp => sp.GetRequiredService<RussianWordDictionary>());
+        services.AddSingleton<OverlayRussianWordDictionary>(sp => new OverlayRussianWordDictionary(
+            sp.GetRequiredService<RussianWordDictionary>(),
+            sp.GetRequiredService<IConfiguration>(),
+            sp.GetRequiredService<ILogger<OverlayRussianWordDictionary>>(),
+            sp.GetService<BlobServiceClient>()));
+        services.AddSingleton<IWordDictionary>(sp => sp.GetRequiredService<OverlayRussianWordDictionary>());
+        services.AddSingleton<IWordDefinitionProvider>(sp => sp.GetRequiredService<OverlayRussianWordDictionary>());
 
         services.AddOptions<BaldaPlayersOptions>()
             .Bind(configuration.GetSection(BaldaPlayersOptions.SectionName));
@@ -41,17 +48,23 @@ public static class InfrastructureServiceCollectionExtensions
 
             services.AddSingleton(_ => new BlobServiceClient(new Uri(blobUri), new DefaultAzureCredential()));
             services.AddSingleton<IGameRepository, BlobGameRepository>();
+            services.AddSingleton<IGameChatRepository, BlobGameChatRepository>();
             services.AddSingleton<IHouseDictionaryStore, BlobHouseDictionaryStore>();
             services.AddSingleton<IPushSubscriptionStore, BlobPushSubscriptionStore>();
             services.AddSingleton<IPlayerProfileStore, BlobPlayerProfileStore>();
         }
         else if (string.Equals(provider, "FileSystem", StringComparison.OrdinalIgnoreCase))
         {
-            var localPath = configuration["Storage:LocalPath"] ?? "App_Data";
-            services.AddSingleton<IGameRepository>(_ => new FileSystemGameRepository(localPath));
-            services.AddSingleton<IHouseDictionaryStore>(_ => new FileSystemHouseDictionaryStore(localPath));
-            services.AddSingleton<IPushSubscriptionStore>(_ => new FileSystemPushSubscriptionStore(localPath));
-            services.AddSingleton<IPlayerProfileStore>(_ => new FileSystemPlayerProfileStore(localPath));
+            services.AddSingleton<IGameRepository>(sp =>
+                new FileSystemGameRepository(sp.GetRequiredService<IConfiguration>()["Storage:LocalPath"] ?? "App_Data"));
+            services.AddSingleton<IGameChatRepository>(sp =>
+                new FileSystemGameChatRepository(sp.GetRequiredService<IConfiguration>()["Storage:LocalPath"] ?? "App_Data"));
+            services.AddSingleton<IHouseDictionaryStore>(sp =>
+                new FileSystemHouseDictionaryStore(sp.GetRequiredService<IConfiguration>()["Storage:LocalPath"] ?? "App_Data"));
+            services.AddSingleton<IPushSubscriptionStore>(sp =>
+                new FileSystemPushSubscriptionStore(sp.GetRequiredService<IConfiguration>()["Storage:LocalPath"] ?? "App_Data"));
+            services.AddSingleton<IPlayerProfileStore>(sp =>
+                new FileSystemPlayerProfileStore(sp.GetRequiredService<IConfiguration>()["Storage:LocalPath"] ?? "App_Data"));
         }
         else
         {

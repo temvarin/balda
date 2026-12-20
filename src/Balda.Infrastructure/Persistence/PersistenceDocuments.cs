@@ -111,6 +111,20 @@ internal sealed class HouseDictionaryDocument
     public List<string> Words { get; set; } = [];
 }
 
+internal sealed class GameChatDocument
+{
+    public int SchemaVersion { get; set; } = PersistenceJson.CurrentSchemaVersion;
+    public List<ChatMessageDocument> Messages { get; set; } = [];
+}
+
+internal sealed class ChatMessageDocument
+{
+    public Guid MessageId { get; set; }
+    public int SenderSlot { get; set; }
+    public required string Text { get; set; }
+    public DateTimeOffset SentAtUtc { get; set; }
+}
+
 internal sealed class PlayerProfilesDocument
 {
     public int SchemaVersion { get; set; } = PersistenceJson.CurrentSchemaVersion;

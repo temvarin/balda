@@ -311,6 +311,71 @@ public static class BaldaEndpoints
                 : ToErrorResult(result.Error!, viewerSlot: null);
         });
 
+        api.MapGet("/dictionary/define/{word}", async (
+            string word,
+            WordDefinitionHandler handler,
+            CancellationToken ct) =>
+        {
+            var result = await handler.LookupAsync(word, ct);
+            return result.IsSuccess
+                ? Results.Ok(ContractMapper.ToWordDefinitionLookupDto(result.Value!))
+                : ToErrorResult(result.Error!, viewerSlot: null);
+        });
+
+        api.MapGet("/games/{gameId}/chat", async (
+            string gameId,
+            ClaimsPrincipal user,
+            IUserDirectory users,
+            GameChatHandler chatHandler,
+            PlayerProfileHandler profiles,
+            CancellationToken ct) =>
+        {
+            if (!GameId.TryParse(gameId, out var parsedId))
+            {
+                return Results.BadRequest(new ApiErrorDto("invalid_game_id", "Некорректный идентификатор партии."));
+            }
+
+            var playerId = user.TryGetPlayerId()!.Value;
+            var player = users.TryGetPlayer(playerId)!;
+            var result = await chatHandler.GetMessagesAsync(parsedId, playerId, ct);
+            if (!result.IsSuccess)
+            {
+                return ToErrorResult(result.Error!, player.Slot);
+            }
+
+            var customizations = await profiles.GetCustomizationsAsync(ct);
+            var dtos = result.Value!
+                .Select(m => ContractMapper.ToChatMessageDto(m, users, customizations))
+                .ToArray();
+            return Results.Ok(new GameChatDto(parsedId.Value, dtos));
+        });
+
+        api.MapPost("/games/{gameId}/chat", async (
+            string gameId,
+            SendChatMessageRequest request,
+            ClaimsPrincipal user,
+            IUserDirectory users,
+            GameChatHandler chatHandler,
+            PlayerProfileHandler profiles,
+            CancellationToken ct) =>
+        {
+            if (!GameId.TryParse(gameId, out var parsedId))
+            {
+                return Results.BadRequest(new ApiErrorDto("invalid_game_id", "Некорректный идентификатор партии."));
+            }
+
+            var playerId = user.TryGetPlayerId()!.Value;
+            var player = users.TryGetPlayer(playerId)!;
+            var result = await chatHandler.SendMessageAsync(parsedId, playerId, request.MessageId, request.Text, ct);
+            if (!result.IsSuccess)
+            {
+                return ToErrorResult(result.Error!, player.Slot);
+            }
+
+            var customizations = await profiles.GetCustomizationsAsync(ct);
+            return Results.Ok(ContractMapper.ToChatMessageDto(result.Value!, users, customizations));
+        });
+
         api.MapGet("/push/public-key", (PushSubscriptionHandler handler) =>
         {
             var key = handler.GetPublicKey();
