@@ -18,4 +18,7 @@ internal static partial class AppLogs
 
     [LoggerMessage(EventId = 1005, Level = LogLevel.Warning, Message = "Game {GameId}: concurrency conflict during save; returning latest state")]
     public static partial void ConcurrencyConflict(ILogger logger, string gameId);
+
+    [LoggerMessage(EventId = 1006, Level = LogLevel.Information, Message = "Game {GameId} deleted by slot {Slot} without score impact")]
+    public static partial void GameDeleted(ILogger logger, string gameId, int slot);
 }

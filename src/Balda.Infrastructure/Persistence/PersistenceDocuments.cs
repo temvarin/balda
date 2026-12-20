@@ -115,6 +115,7 @@ internal sealed class PlayerProfilesDocument
 {
     public int SchemaVersion { get; set; } = PersistenceJson.CurrentSchemaVersion;
     public Dictionary<string, string> DisplayNames { get; set; } = new(StringComparer.Ordinal);
+    public Dictionary<string, string> Colors { get; set; } = new(StringComparer.Ordinal);
 }
 
 internal sealed class PushSubscriptionsDocument

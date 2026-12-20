@@ -1,15 +1,30 @@
 @inject BaldaJsInterop Js
 
-<dialog @ref="_dialogRef" class="balda-dialog" closedby="any" aria-labelledby="end-dialog-title">
+<dialog @ref="_dialogRef"
+        class="balda-dialog"
+        closedby="any"
+        aria-labelledby="end-dialog-title"
+        @onclose="HandleNativeClose">
   @if (Game is not null)
   {
-    <h1 id="end-dialog-title" class="dialog-title">@Headline</h1>
+    <div class="dialog-header-row">
+      <h1 id="end-dialog-title" class="dialog-title" style="flex:1;text-align:left;">@Headline</h1>
+      <button type="button"
+              class="btn btn-icon"
+              aria-label="Закрыть"
+              @onclick="RequestCloseAsync">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18" />
+          <line x1="6" y1="6" x2="18" y2="18" />
+        </svg>
+      </button>
+    </div>
 
     <div class="score-row">
       <span>@Game.Player1.DisplayName</span>
-      <span class="score-num p1">@Game.Player1.Score</span>
+      <span class="score-num p1" data-p-color="@Game.Player1.ColorKey">@Game.Player1.Score</span>
       <span>:</span>
-      <span class="score-num p2">@Game.Player2.Score</span>
+      <span class="score-num p2" data-p-color="@Game.Player2.ColorKey">@Game.Player2.Score</span>
       <span>@Game.Player2.DisplayName</span>
     </div>
 
@@ -42,9 +57,11 @@
     [Parameter] public bool IsOpen { get; set; }
     [Parameter] public bool IsBusy { get; set; }
     [Parameter] public EventCallback OnRematch { get; set; }
+    [Parameter] public EventCallback OnClosed { get; set; }
 
     private ElementReference _dialogRef;
     private bool _renderedOpen;
+    private bool _suppressReopenUntilClosed;
 
     private string Headline
     {
@@ -55,9 +72,17 @@
         }
     }
 
+    protected override void OnParametersSet()
+    {
+        if (!IsOpen)
+        {
+            _suppressReopenUntilClosed = false;
+        }
+    }
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (IsOpen && Game is not null && !_renderedOpen)
+        if (IsOpen && Game is not null && !_renderedOpen && !_suppressReopenUntilClosed)
         {
             _renderedOpen = true;
             await Js.ShowModalAsync(_dialogRef);
@@ -66,6 +91,27 @@
         {
             _renderedOpen = false;
             await Js.CloseDialogAsync(_dialogRef);
+        }
+    }
+
+    private async Task RequestCloseAsync()
+    {
+        _suppressReopenUntilClosed = true;
+        await OnClosed.InvokeAsync();
+        if (_renderedOpen)
+        {
+            _renderedOpen = false;
+            await Js.CloseDialogAsync(_dialogRef);
+        }
+    }
+
+    private async Task HandleNativeClose()
+    {
+        _renderedOpen = false;
+        _suppressReopenUntilClosed = true;
+        if (IsOpen)
+        {
+            await OnClosed.InvokeAsync();
         }
     }
 }

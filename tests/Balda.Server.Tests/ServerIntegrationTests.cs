@@ -220,6 +220,47 @@ public sealed class ServerIntegrationTests : IDisposable
         Assert.Equal("Юля", lobby.CurrentUser.DisplayName);
     }
 
+    [Fact]
+    public async Task UpdatePlayerColor_PersistsAndRejectsInvalidColor()
+    {
+        var p1 = CreateAuthenticatedClient(Player1Oid, "Артём");
+
+        var invalidResp = await PutWithCsrfAsync(p1, "/api/profile/color", new UpdatePlayerColorRequest("neon"));
+        Assert.Equal(HttpStatusCode.BadRequest, invalidResp.StatusCode);
+
+        var okResp = await PutWithCsrfAsync(p1, "/api/profile/color", new UpdatePlayerColorRequest("plum"));
+        Assert.Equal(HttpStatusCode.OK, okResp.StatusCode);
+        var updated = (await okResp.Content.ReadFromJsonAsync<CurrentUserDto>())!;
+        Assert.Equal("plum", updated.ColorKey);
+
+        var me = (await p1.GetFromJsonAsync<CurrentUserDto>("/api/me"))!;
+        Assert.Equal("plum", me.ColorKey);
+
+        var lobby = (await p1.GetFromJsonAsync<LobbyDto>("/api/lobby"))!;
+        Assert.Equal("plum", lobby.CurrentUser.ColorKey);
+    }
+
+    [Fact]
+    public async Task DeleteGame_RemovesFromLobbyAndReturns404()
+    {
+        var p1 = CreateAuthenticatedClient(Player1Oid, "Артём");
+        var createResp = await PostWithCsrfAsync(p1, "/api/games", new CreateGameRequest(5));
+        Assert.Equal(HttpStatusCode.Created, createResp.StatusCode);
+        var game = (await createResp.Content.ReadFromJsonAsync<GameSnapshotDto>())!;
+
+        var deleteReq = new HttpRequestMessage(HttpMethod.Delete, $"/api/games/{game.GameId}");
+        deleteReq.Headers.Add(BaldaConstants.CsrfHeaderName, BaldaConstants.CsrfHeaderValue);
+        var deleteResp = await p1.SendAsync(deleteReq);
+        Assert.Equal(HttpStatusCode.NoContent, deleteResp.StatusCode);
+
+        var getResp = await p1.GetAsync($"/api/games/{game.GameId}");
+        Assert.Equal(HttpStatusCode.NotFound, getResp.StatusCode);
+
+        var lobby = (await p1.GetFromJsonAsync<LobbyDto>("/api/lobby"))!;
+        Assert.DoesNotContain(lobby.ActiveGames, g => g.GameId == game.GameId);
+        Assert.DoesNotContain(lobby.CompletedGames, g => g.GameId == game.GameId);
+    }
+
     private HttpClient CreateAuthenticatedClient(string oid, string name)
     {
         var client = _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });

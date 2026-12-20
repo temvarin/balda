@@ -114,6 +114,9 @@ public sealed class HandlerTests
             return Task.FromResult(etag);
         }
 
+        public Task<bool> DeleteAsync(GameId id, CancellationToken cancellationToken = default) =>
+            Task.FromResult(_store.Remove(id));
+
         public Task<IReadOnlyList<GameSummary>> ListSummariesAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<GameSummary>>(_store.Values.Select(v => new GameSummary(
                 v.Game.Id, v.Game.BoardSize, v.Game.SeedWord, v.Game.Status, v.Game.Version,
@@ -157,6 +160,10 @@ public sealed class HandlerTests
             Count++;
             return Task.CompletedTask;
         }
+        public Task NotifyGameDeletedAsync(GameId gameId, PlayerId player1Id, PlayerId player2Id, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
+        public Task NotifyProfilesUpdatedAsync(PlayerId player1Id, PlayerId player2Id, CancellationToken cancellationToken = default) =>
+            Task.CompletedTask;
     }
 
     private sealed class RecordingPushService : IPushNotificationService

@@ -96,6 +96,14 @@ public sealed class BlobGameRepository(BlobServiceClient blobServiceClient) : IG
         }
     }
 
+    public async Task<bool> DeleteAsync(GameId id, CancellationToken cancellationToken = default)
+    {
+        var blob = _container.GetBlobClient(GetGameBlobName(id));
+        var deleted = await blob.DeleteIfExistsAsync(cancellationToken: cancellationToken);
+        await RemoveSummaryWithRetryAsync(id, cancellationToken);
+        return deleted.Value;
+    }
+
     public async Task<IReadOnlyList<GameSummary>> ListSummariesAsync(CancellationToken cancellationToken = default)
     {
         var blob = _container.GetBlobClient(IndexBlobName);
@@ -169,6 +177,54 @@ public sealed class BlobGameRepository(BlobServiceClient blobServiceClient) : IG
                 if (attempt == MaxIndexRetries - 1)
                 {
                     throw new ConcurrencyConflictException("Failed to update game index after retries.", ex);
+                }
+            }
+        }
+    }
+
+    private async Task RemoveSummaryWithRetryAsync(GameId id, CancellationToken cancellationToken)
+    {
+        var blob = _container.GetBlobClient(IndexBlobName);
+        for (var attempt = 0; attempt < MaxIndexRetries; attempt++)
+        {
+            GameIndexDocument index;
+            ETag? etag;
+
+            try
+            {
+                var response = await blob.DownloadContentAsync(cancellationToken);
+                index = response.Value.Content.ToObjectFromJson<GameIndexDocument>(PersistenceJson.Options)
+                    ?? new GameIndexDocument();
+                etag = response.Value.Details.ETag;
+            }
+            catch (RequestFailedException ex) when (ex.Status == (int)HttpStatusCode.NotFound)
+            {
+                return;
+            }
+
+            if (!index.Items.Remove(id.Value))
+            {
+                return;
+            }
+
+            var payload = BinaryData.FromObjectAsJson(index, PersistenceJson.Options);
+            try
+            {
+                await blob.UploadAsync(
+                    payload,
+                    new BlobUploadOptions
+                    {
+                        HttpHeaders = new BlobHttpHeaders { ContentType = "application/json; charset=utf-8" },
+                        Conditions = new BlobRequestConditions { IfMatch = etag.Value },
+                    },
+                    cancellationToken);
+                return;
+            }
+            catch (RequestFailedException ex) when (ex.Status is (int)HttpStatusCode.PreconditionFailed or (int)HttpStatusCode.Conflict)
+            {
+                if (attempt == MaxIndexRetries - 1)
+                {
+                    throw new ConcurrencyConflictException("Failed to remove game from index after retries.", ex);
                 }
             }
         }
@@ -383,35 +439,54 @@ public sealed class BlobPlayerProfileStore(BlobServiceClient blobServiceClient) 
 
     private readonly BlobContainerClient _container = blobServiceClient.GetBlobContainerClient(BlobContainers.Dictionary);
 
-    public async Task<IReadOnlyDictionary<PlayerSlot, string>> GetDisplayNameOverridesAsync(
+    public async Task<IReadOnlyDictionary<PlayerSlot, PlayerCustomization>> GetCustomizationsAsync(
         CancellationToken cancellationToken = default)
     {
         var (doc, _) = await ReadAsync(cancellationToken);
-        var result = new Dictionary<PlayerSlot, string>();
-        foreach (var (key, value) in doc.DisplayNames)
+        var result = new Dictionary<PlayerSlot, PlayerCustomization>();
+        foreach (var slot in new[] { PlayerSlot.Player1, PlayerSlot.Player2 })
         {
-            if (int.TryParse(key, out var slotNum) && slotNum is 1 or 2 && !string.IsNullOrWhiteSpace(value))
+            var key = ((int)slot).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            doc.DisplayNames.TryGetValue(key, out var name);
+            doc.Colors.TryGetValue(key, out var color);
+            if (!string.IsNullOrWhiteSpace(name) || !string.IsNullOrWhiteSpace(color))
             {
-                result[(PlayerSlot)slotNum] = value;
+                result[slot] = new PlayerCustomization(name, color);
             }
         }
 
         return result;
     }
 
-    public async Task SetDisplayNameAsync(
+    public Task SetDisplayNameAsync(
         PlayerSlot slot,
         string displayName,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        UpdateWithRetryAsync(doc =>
+        {
+            var slotKey = ((int)slot).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            doc.DisplayNames[slotKey] = displayName;
+        }, cancellationToken);
+
+    public Task SetColorKeyAsync(
+        PlayerSlot slot,
+        string colorKey,
+        CancellationToken cancellationToken = default) =>
+        UpdateWithRetryAsync(doc =>
+        {
+            var slotKey = ((int)slot).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            doc.Colors[slotKey] = colorKey;
+        }, cancellationToken);
+
+    private async Task UpdateWithRetryAsync(Action<PlayerProfilesDocument> mutate, CancellationToken cancellationToken)
     {
         await _container.CreateIfNotExistsAsync(cancellationToken: cancellationToken);
         var blob = _container.GetBlobClient(BlobName);
-        var slotKey = ((int)slot).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
         for (var attempt = 0; attempt < MaxRetries; attempt++)
         {
             var (doc, etag) = await ReadAsync(cancellationToken);
-            doc.DisplayNames[slotKey] = displayName;
+            mutate(doc);
 
             var payload = BinaryData.FromObjectAsJson(doc, PersistenceJson.Options);
             var conditions = etag.HasValue

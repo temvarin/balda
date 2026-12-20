@@ -87,6 +87,31 @@
     </div>
 
     <div class="settings-group">
+      <div class="section-heading" style="font-size:0.95rem;">Ваш цвет</div>
+      <div class="color-swatches" role="group" aria-label="Выбор цвета игрока">
+        @foreach (var c in PaletteOptions)
+        {
+          var isSelected = string.Equals(_selectedColorKey, c.Key, StringComparison.OrdinalIgnoreCase);
+          var isOpponent = string.Equals(_opponentColorKey, c.Key, StringComparison.OrdinalIgnoreCase) && !isSelected;
+          <button type="button"
+                  class="color-swatch @(isOpponent ? "is-opponent" : "")"
+                  data-p-color="@c.Key"
+                  aria-pressed="@(isSelected ? "true" : "false")"
+                  aria-label="@(isOpponent ? $"{c.Label} (цвет соперника)" : c.Label)"
+                  disabled="@_savingColor"
+                  @onclick="@(() => SelectColorAsync(c.Key))">
+            <span class="swatch-dot" aria-hidden="true">@(isSelected ? "✓" : "")</span>
+            <span class="swatch-label">@c.Label</span>
+          </button>
+        }
+      </div>
+      @if (!string.IsNullOrEmpty(_colorMessage))
+      {
+        <p class="hint-text">@_colorMessage</p>
+      }
+    </div>
+
+    <div class="settings-group">
       <div class="section-heading" style="font-size:0.95rem;">Тема оформления</div>
       <div class="segmented subtle" role="group" aria-label="Выбор темы">
         <button type="button" aria-pressed="@(_scheme == "system" ? "true" : "false")" @onclick='() => SetSchemeAsync("system")'>Системная</button>
@@ -109,7 +134,7 @@
           }
           else if (_pushEnv is { Supported: false })
           {
-            <p class="hint-text">Этот браузер не поддерживает push-уведомления.</p>
+            <p class="hint-text">Этот браузер не поддерживает уведомления.</p>
           }
         </div>
         <button type="button"
@@ -151,24 +176,46 @@
       }
     </div>
 
-    @if (Game is not null && Game.Status != "Completed")
+    @if (Game is not null)
     {
       <div class="settings-group">
-        @if (!_confirmResign)
+        @if (Game.Status != "Completed")
         {
-          <button type="button" class="btn btn-outline-accent btn-block" @onclick="() => _confirmResign = true">
-            Сдаться в этой партии
+          @if (!_confirmResign)
+          {
+            <button type="button" class="btn btn-outline-accent btn-block" @onclick="() => { _confirmResign = true; _confirmDelete = false; }">
+              Сдаться в этой партии
+            </button>
+          }
+          else
+          {
+            <p class="hint-text"><strong>Точно сдаться?</strong> Победа будет засчитана сопернику.</p>
+            <div class="dialog-actions">
+              <button type="button" class="btn btn-secondary" autofocus @onclick="() => _confirmResign = false">
+                Отмена
+              </button>
+              <button type="button" class="btn btn-danger" @onclick="ConfirmResignAsync">
+                Сдаться
+              </button>
+            </div>
+          }
+        }
+
+        @if (!_confirmDelete)
+        {
+          <button type="button" class="btn btn-secondary btn-block" @onclick="() => { _confirmDelete = true; _confirmResign = false; }">
+            Удалить партию
           </button>
         }
         else
         {
-          <p class="hint-text"><strong>Точно сдаться?</strong> Победа будет засчитана сопернику.</p>
+          <p class="hint-text"><strong>Удалить партию без влияния на счёт?</strong> Она исчезнет для обоих игроков.</p>
           <div class="dialog-actions">
-            <button type="button" class="btn btn-secondary" autofocus @onclick="() => _confirmResign = false">
+            <button type="button" class="btn btn-secondary" autofocus @onclick="() => _confirmDelete = false">
               Отмена
             </button>
-            <button type="button" class="btn btn-danger" @onclick="ConfirmResignAsync">
-              Сдаться
+            <button type="button" class="btn btn-danger" @onclick="ConfirmDeleteAsync">
+              Удалить
             </button>
           </div>
         }
@@ -180,20 +227,42 @@
 </dialog>
 
 @code {
+    private sealed record ColorOption(string Key, string Label);
+
+    private static readonly ColorOption[] PaletteOptions =
+    [
+        new("terracotta", "Терракота"),
+        new("teal", "Бирюза"),
+        new("plum", "Слива"),
+        new("cobalt", "Кобальт"),
+        new("olive", "Олива"),
+        new("ochre", "Охра"),
+        new("crimson", "Рубин"),
+        new("indigo", "Индиго"),
+    ];
+
     [Parameter] public GameSnapshotDto? Game { get; set; }
     [Parameter] public bool IsOpen { get; set; }
     [Parameter] public EventCallback OnClosed { get; set; }
     [Parameter] public EventCallback OnResign { get; set; }
+    [Parameter] public EventCallback OnDeleteGame { get; set; }
     [Parameter] public EventCallback<string> OnDisplayNameChanged { get; set; }
+    [Parameter] public EventCallback<string> OnColorChanged { get; set; }
 
     private ElementReference _dialogRef;
     private bool _renderedOpen;
+    private bool _suppressReopenUntilClosed;
     private string _tab = "words";
     private string _scheme = "system";
     private bool _confirmResign;
+    private bool _confirmDelete;
     private string _displayNameInput = string.Empty;
     private bool _savingName;
     private string? _nameMessage;
+    private string _selectedColorKey = "terracotta";
+    private string _opponentColorKey = "teal";
+    private bool _savingColor;
+    private string? _colorMessage;
     private List<string> _houseWords = [];
     private PushEnvironmentInfo? _pushEnv;
     private bool _pushServerEnabled;
@@ -205,14 +274,24 @@
     private bool CanTogglePush =>
         _pushServerEnabled && _pushEnv is { Supported: true } && !(_pushEnv.IsIos && !_pushEnv.IsStandalone);
 
+    protected override void OnParametersSet()
+    {
+        if (!IsOpen)
+        {
+            _suppressReopenUntilClosed = false;
+        }
+    }
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (IsOpen && !_renderedOpen)
+        if (IsOpen && !_renderedOpen && !_suppressReopenUntilClosed)
         {
             _renderedOpen = true;
             _confirmResign = false;
+            _confirmDelete = false;
             _pushMessage = null;
             _nameMessage = null;
+            _colorMessage = null;
             _tab = Game is null ? "settings" : "words";
             _scheme = await Js.GetColorSchemeAsync();
             await Js.ShowModalAsync(_dialogRef);
@@ -246,6 +325,8 @@
         if (meResult.IsSuccess && meResult.Value is not null)
         {
             _displayNameInput = meResult.Value.DisplayName;
+            _selectedColorKey = meResult.Value.ColorKey;
+            _opponentColorKey = meResult.Value.OpponentColorKey;
         }
 
         var dictResult = await dictTask;
@@ -288,6 +369,36 @@
         finally
         {
             _savingName = false;
+        }
+    }
+
+    private async Task SelectColorAsync(string colorKey)
+    {
+        if (_savingColor || string.Equals(_selectedColorKey, colorKey, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        _savingColor = true;
+        _colorMessage = null;
+        try
+        {
+            var result = await Api.UpdateColorAsync(colorKey);
+            if (result.IsSuccess && result.Value is not null)
+            {
+                _selectedColorKey = result.Value.ColorKey;
+                _opponentColorKey = result.Value.OpponentColorKey;
+                _colorMessage = "Цвет сохранён!";
+                await OnColorChanged.InvokeAsync(result.Value.ColorKey);
+            }
+            else
+            {
+                _colorMessage = result.Error?.Message ?? "Не удалось сохранить цвет.";
+            }
+        }
+        finally
+        {
+            _savingColor = false;
         }
     }
 
@@ -351,16 +462,32 @@
         await OnResign.InvokeAsync();
     }
 
-    private async Task RequestCloseAsync()
+    private async Task ConfirmDeleteAsync()
     {
-        _renderedOpen = false;
-        await Js.CloseDialogAsync(_dialogRef);
-        await OnClosed.InvokeAsync();
+        _confirmDelete = false;
+        await RequestCloseAsync();
+        await OnDeleteGame.InvokeAsync();
     }
 
-    private Task HandleNativeClose()
+    private async Task RequestCloseAsync()
+    {
+        // Set flag BEFORE invoking OnClosed so an intermediate render while IsOpen is still true never re-opens the dialog.
+        _suppressReopenUntilClosed = true;
+        await OnClosed.InvokeAsync();
+        if (_renderedOpen)
+        {
+            _renderedOpen = false;
+            await Js.CloseDialogAsync(_dialogRef);
+        }
+    }
+
+    private async Task HandleNativeClose()
     {
         _renderedOpen = false;
-        return OnClosed.InvokeAsync();
+        _suppressReopenUntilClosed = true;
+        if (IsOpen)
+        {
+            await OnClosed.InvokeAsync();
+        }
     }
 }

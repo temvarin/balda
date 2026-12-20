@@ -366,3 +366,34 @@ public sealed class ResignGameHandler(
         return AppResult<Game>.Success(nextGame);
     }
 }
+
+public sealed class DeleteGameHandler(
+    IGameRepository gameRepository,
+    IUserDirectory userDirectory,
+    IGameNotifier gameNotifier,
+    ILogger<DeleteGameHandler> logger)
+{
+    public async Task<AppResult<bool>> HandleAsync(
+        GameId gameId,
+        PlayerId actorId,
+        CancellationToken cancellationToken = default)
+    {
+        var actor = userDirectory.TryGetPlayer(actorId);
+        if (actor is null)
+        {
+            return AppResult<bool>.Failure(AppError.FromDomain(DomainError.ForbiddenPlayer()));
+        }
+
+        var stored = await gameRepository.GetAsync(gameId, cancellationToken);
+        if (stored is null)
+        {
+            return AppResult<bool>.Failure(AppError.FromDomain(DomainError.GameNotFound()));
+        }
+
+        var game = stored.Value;
+        await gameRepository.DeleteAsync(gameId, cancellationToken);
+        AppLogs.GameDeleted(logger, gameId.Value, (int)actor.Slot);
+        await gameNotifier.NotifyGameDeletedAsync(game.Id, game.Player1.Id, game.Player2.Id, cancellationToken);
+        return AppResult<bool>.Success(true);
+    }
+}

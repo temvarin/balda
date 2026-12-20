@@ -54,21 +54,21 @@
 }
 
 .player-pill.p1 {
-  background: var(--accent-terra-pill-bg);
-  color: var(--accent-terra-text);
+  background: var(--p-pill-bg, var(--accent-terra-pill-bg));
+  color: var(--p-text, var(--accent-terra-text));
 }
 
 .player-pill.p2 {
-  background: var(--accent-teal-pill-bg);
-  color: var(--accent-teal-text);
+  background: var(--p-pill-bg, var(--accent-teal-pill-bg));
+  color: var(--p-text, var(--accent-teal-text));
 }
 
 .player-pill.active.p1 {
-  border-color: var(--accent-terra);
+  border-color: var(--p-accent, var(--accent-terra));
 }
 
 .player-pill.active.p2 {
-  border-color: var(--accent-teal);
+  border-color: var(--p-accent, var(--accent-teal));
 }
 
 .turn-dot {
@@ -79,11 +79,11 @@
 }
 
 .turn-dot.p1 {
-  background: var(--accent-terra);
+  background: var(--p-accent, var(--accent-terra));
 }
 
 .turn-dot.p2 {
-  background: var(--accent-teal);
+  background: var(--p-accent, var(--accent-teal));
 }
 
 .turn-status-text {
@@ -191,27 +191,27 @@
 /* Empty cell eligible for new letter placement */
 .balda-cell.can-place {
   border: 1.5px dashed var(--border-strong);
-  background: color-mix(in oklab, var(--bg-empty-tile), var(--accent-teal) 6%);
+  background: color-mix(in oklab, var(--bg-empty-tile), var(--tile-new-accent, var(--accent-teal)) 6%);
 }
 
 .balda-cell.placement-selected {
-  background: var(--accent-teal-bg);
-  border: 2px solid var(--accent-teal);
+  background: var(--tile-new-bg, var(--accent-teal-bg));
+  border: 2px solid var(--tile-new-accent, var(--accent-teal));
   box-shadow: none;
 }
 
-/* Clean Track: Selected path tiles (ZERO glow, crisp editorial contrast) */
+/* Clean Track: Selected path tiles (uses active player's chosen color!) */
 .balda-cell.in-path {
-  background: var(--accent-terra-bg);
-  border: 2px solid var(--accent-terra);
+  background: var(--path-bg, var(--accent-terra-bg));
+  border: 2px solid var(--path-accent, var(--accent-terra));
   color: light-dark(#1f1d1a, #fff8f0);
   box-shadow: none;
 }
 
-/* Newly placed letter overrides with teal tint + interior "+" */
+/* Newly placed letter uses contrasting accent + interior "+" */
 .balda-cell.is-new-letter {
-  background: var(--accent-teal-bg);
-  border: 2px solid var(--accent-teal);
+  background: var(--tile-new-bg, var(--accent-teal-bg));
+  border: 2px solid var(--tile-new-accent, var(--accent-teal));
   color: light-dark(#1f1d1a, #fff8f0);
   box-shadow: none;
 }
@@ -223,7 +223,7 @@
   font-size: 0.62rem;
   font-weight: 900;
   line-height: 1;
-  color: var(--accent-teal);
+  color: var(--tile-new-accent, var(--accent-teal));
   pointer-events: none;
 }
 
@@ -242,10 +242,38 @@
 
 .track-bridge {
   position: absolute;
-  background: var(--accent-terra);
+  background: var(--path-accent, var(--accent-terra));
   display: grid;
   place-items: center;
-  color: light-dark(#ffffff, #181614);
+  color: var(--path-ink, light-dark(#ffffff, #181614));
+}
+
+.path-color-scope {
+  --path-accent: var(--p-accent, var(--accent-terra));
+  --path-bg: var(--p-bg, var(--accent-terra-bg));
+  --path-ink: var(--p-ink, var(--accent-terra-ink));
+  --path-text: var(--p-text, var(--accent-terra-text));
+  --path-hover: var(--p-hover, var(--accent-terra-hover));
+}
+
+.new-color-scope {
+  --tile-new-accent: var(--p-accent, var(--accent-teal));
+  --tile-new-bg: var(--p-bg, var(--accent-teal-bg));
+}
+
+.word-points {
+  color: var(--path-text, var(--accent-terra-text));
+  font-size: 0.88rem;
+  font-weight: 800;
+}
+
+.btn-path-primary {
+  background: var(--path-accent, var(--accent-terra));
+  color: var(--path-ink, var(--accent-terra-ink));
+}
+
+.btn-path-primary:hover:not(:disabled) {
+  background: var(--path-hover, var(--accent-terra-hover));
 }
 
 .track-bridge svg {
@@ -292,12 +320,6 @@
   color: var(--ink-muted);
   font-weight: 600;
   font-size: 0.85rem;
-}
-
-.word-points {
-  color: var(--accent-terra-text);
-  font-size: 0.88rem;
-  font-weight: 800;
 }
 
 .preview-actions {

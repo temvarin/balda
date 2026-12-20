@@ -111,6 +111,29 @@ public sealed class FileSystemGameRepository : IGameRepository, IDisposable
         return etag;
     }
 
+    public async Task<bool> DeleteAsync(GameId id, CancellationToken cancellationToken = default)
+    {
+        var path = GetGamePath(id);
+        var gate = GetLock(id.Value);
+        bool existed;
+        await gate.WaitAsync(cancellationToken);
+        try
+        {
+            existed = File.Exists(path);
+            if (existed)
+            {
+                File.Delete(path);
+            }
+        }
+        finally
+        {
+            gate.Release();
+        }
+
+        await RemoveSummaryAsync(id, cancellationToken);
+        return existed;
+    }
+
     public async Task<IReadOnlyList<GameSummary>> ListSummariesAsync(CancellationToken cancellationToken = default)
     {
         await _indexLock.WaitAsync(cancellationToken);
@@ -161,6 +184,32 @@ public sealed class FileSystemGameRepository : IGameRepository, IDisposable
             }
 
             index.Items[game.Id.Value] = PersistenceMapper.ToSummaryDocument(game);
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(index, PersistenceJson.Options);
+            await AtomicWriteAsync(_indexPath, bytes, cancellationToken);
+        }
+        finally
+        {
+            _indexLock.Release();
+        }
+    }
+
+    private async Task RemoveSummaryAsync(GameId id, CancellationToken cancellationToken)
+    {
+        await _indexLock.WaitAsync(cancellationToken);
+        try
+        {
+            if (!File.Exists(_indexPath))
+            {
+                return;
+            }
+
+            var currentBytes = await File.ReadAllBytesAsync(_indexPath, cancellationToken);
+            var index = JsonSerializer.Deserialize<GameIndexDocument>(currentBytes, PersistenceJson.Options);
+            if (index is null || !index.Items.Remove(id.Value))
+            {
+                return;
+            }
+
             var bytes = JsonSerializer.SerializeToUtf8Bytes(index, PersistenceJson.Options);
             await AtomicWriteAsync(_indexPath, bytes, cancellationToken);
         }
@@ -412,19 +461,22 @@ public sealed class FileSystemPlayerProfileStore : IPlayerProfileStore, IDisposa
         _filePath = Path.Combine(dir, "profiles.json");
     }
 
-    public async Task<IReadOnlyDictionary<PlayerSlot, string>> GetDisplayNameOverridesAsync(
+    public async Task<IReadOnlyDictionary<PlayerSlot, PlayerCustomization>> GetCustomizationsAsync(
         CancellationToken cancellationToken = default)
     {
         await _lock.WaitAsync(cancellationToken);
         try
         {
             var doc = await ReadCoreAsync(cancellationToken);
-            var result = new Dictionary<PlayerSlot, string>();
-            foreach (var (key, value) in doc.DisplayNames)
+            var result = new Dictionary<PlayerSlot, PlayerCustomization>();
+            foreach (var slot in new[] { PlayerSlot.Player1, PlayerSlot.Player2 })
             {
-                if (int.TryParse(key, out var slotNum) && slotNum is 1 or 2 && !string.IsNullOrWhiteSpace(value))
+                var key = ((int)slot).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                doc.DisplayNames.TryGetValue(key, out var name);
+                doc.Colors.TryGetValue(key, out var color);
+                if (!string.IsNullOrWhiteSpace(name) || !string.IsNullOrWhiteSpace(color))
                 {
-                    result[(PlayerSlot)slotNum] = value;
+                    result[slot] = new PlayerCustomization(name, color);
                 }
             }
 
@@ -447,6 +499,26 @@ public sealed class FileSystemPlayerProfileStore : IPlayerProfileStore, IDisposa
             var doc = await ReadCoreAsync(cancellationToken);
             var slotKey = ((int)slot).ToString(System.Globalization.CultureInfo.InvariantCulture);
             doc.DisplayNames[slotKey] = displayName;
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(doc, PersistenceJson.Options);
+            await FileSystemGameRepository.AtomicWriteAsync(_filePath, bytes, cancellationToken);
+        }
+        finally
+        {
+            _lock.Release();
+        }
+    }
+
+    public async Task SetColorKeyAsync(
+        PlayerSlot slot,
+        string colorKey,
+        CancellationToken cancellationToken = default)
+    {
+        await _lock.WaitAsync(cancellationToken);
+        try
+        {
+            var doc = await ReadCoreAsync(cancellationToken);
+            var slotKey = ((int)slot).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            doc.Colors[slotKey] = colorKey;
             var bytes = JsonSerializer.SerializeToUtf8Bytes(doc, PersistenceJson.Options);
             await FileSystemGameRepository.AtomicWriteAsync(_filePath, bytes, cancellationToken);
         }

@@ -41,16 +41,9 @@ public static class BaldaEndpoints
                 return Results.Forbid();
             }
 
-            var overrides = await profiles.GetOverridesAsync(ct);
+            var customizations = await profiles.GetCustomizationsAsync(ct);
             var opponent = users.GetOpponent(player.Slot);
-            var playerName = overrides.GetValueOrDefault(player.Slot, player.DisplayName);
-            var opponentName = overrides.GetValueOrDefault(opponent.Slot, opponent.DisplayName);
-            return Results.Ok(new CurrentUserDto(
-                player.Id.Value,
-                playerName,
-                (int)player.Slot,
-                opponentName,
-                cfg.IsDevelopmentAuth()));
+            return Results.Ok(BuildCurrentUserDto(player, opponent, customizations, cfg.IsDevelopmentAuth()));
         });
 
         api.MapPut("/profile/display-name", async (
@@ -69,15 +62,30 @@ public static class BaldaEndpoints
             }
 
             var updated = result.Value!;
-            var overrides = await profiles.GetOverridesAsync(ct);
+            var customizations = await profiles.GetCustomizationsAsync(ct);
             var opponent = users.GetOpponent(updated.Slot);
-            var opponentName = overrides.GetValueOrDefault(opponent.Slot, opponent.DisplayName);
-            return Results.Ok(new CurrentUserDto(
-                updated.Id.Value,
-                updated.DisplayName,
-                (int)updated.Slot,
-                opponentName,
-                cfg.IsDevelopmentAuth()));
+            return Results.Ok(BuildCurrentUserDto(updated, opponent, customizations, cfg.IsDevelopmentAuth()));
+        });
+
+        api.MapPut("/profile/color", async (
+            UpdatePlayerColorRequest request,
+            ClaimsPrincipal user,
+            IUserDirectory users,
+            PlayerProfileHandler profiles,
+            IConfiguration cfg,
+            CancellationToken ct) =>
+        {
+            var playerId = user.TryGetPlayerId()!.Value;
+            var result = await profiles.UpdateColorAsync(playerId, request.ColorKey, ct);
+            if (!result.IsSuccess)
+            {
+                return ToErrorResult(result.Error!, viewerSlot: null);
+            }
+
+            var (player, _) = result.Value;
+            var customizations = await profiles.GetCustomizationsAsync(ct);
+            var opponent = users.GetOpponent(player.Slot);
+            return Results.Ok(BuildCurrentUserDto(player, opponent, customizations, cfg.IsDevelopmentAuth()));
         });
 
         api.MapGet("/lobby", async (
@@ -94,17 +102,12 @@ public static class BaldaEndpoints
                 return ToErrorResult(result.Error!, viewerSlot: null);
             }
 
-            var overrides = await profiles.GetOverridesAsync(ct);
+            var customizations = await profiles.GetCustomizationsAsync(ct);
             var view = result.Value!;
             var dto = new LobbyDto(
-                new CurrentUserDto(
-                    view.CurrentPlayer.Id.Value,
-                    view.CurrentPlayer.DisplayName,
-                    (int)view.CurrentPlayer.Slot,
-                    view.Opponent.DisplayName,
-                    cfg.IsDevelopmentAuth()),
-                view.ActiveGames.Select(s => ContractMapper.ToSummaryDto(s, view.CurrentPlayer.Slot, overrides)).ToArray(),
-                view.CompletedGames.Select(s => ContractMapper.ToSummaryDto(s, view.CurrentPlayer.Slot, overrides)).ToArray(),
+                BuildCurrentUserDto(view.CurrentPlayer, view.Opponent, customizations, cfg.IsDevelopmentAuth()),
+                view.ActiveGames.Select(s => ContractMapper.ToSummaryDto(s, view.CurrentPlayer.Slot, customizations)).ToArray(),
+                view.CompletedGames.Select(s => ContractMapper.ToSummaryDto(s, view.CurrentPlayer.Slot, customizations)).ToArray(),
                 view.BuiltInDictionaryCount,
                 view.HouseDictionaryCount);
 
@@ -127,8 +130,8 @@ public static class BaldaEndpoints
                 return ToErrorResult(result.Error!, player.Slot);
             }
 
-            var overrides = await profiles.GetOverridesAsync(ct);
-            var snapshot = ContractMapper.ToSnapshotDto(result.Value!, player.Slot, overrides);
+            var customizations = await profiles.GetCustomizationsAsync(ct);
+            var snapshot = ContractMapper.ToSnapshotDto(result.Value!, player.Slot, customizations);
             return Results.Created($"/api/games/{snapshot.GameId}", snapshot);
         });
 
@@ -153,8 +156,28 @@ public static class BaldaEndpoints
                 return ToErrorResult(result.Error!, player.Slot);
             }
 
-            var overrides = await profiles.GetOverridesAsync(ct);
-            return Results.Ok(ContractMapper.ToSnapshotDto(result.Value!, player.Slot, overrides));
+            var customizations = await profiles.GetCustomizationsAsync(ct);
+            return Results.Ok(ContractMapper.ToSnapshotDto(result.Value!, player.Slot, customizations));
+        });
+
+        api.MapDelete("/games/{gameId}", async (
+            string gameId,
+            ClaimsPrincipal user,
+            IUserDirectory users,
+            DeleteGameHandler handler,
+            CancellationToken ct) =>
+        {
+            if (!GameId.TryParse(gameId, out var parsedId))
+            {
+                return Results.BadRequest(new ApiErrorDto("invalid_game_id", "Некорректный идентификатор партии."));
+            }
+
+            var playerId = user.TryGetPlayerId()!.Value;
+            var player = users.TryGetPlayer(playerId)!;
+            var result = await handler.HandleAsync(parsedId, playerId, ct);
+            return result.IsSuccess
+                ? Results.NoContent()
+                : ToErrorResult(result.Error!, player.Slot);
         });
 
         api.MapPost("/games/{gameId}/moves", async (
@@ -183,10 +206,10 @@ public static class BaldaEndpoints
                 request.Path.Select(c => new CellCoord(c.Row, c.Col)).ToArray());
 
             var result = await handler.HandleAsync(input, ct);
-            var overrides = await profiles.GetOverridesAsync(ct);
+            var customizations = await profiles.GetCustomizationsAsync(ct);
             return result.IsSuccess
-                ? Results.Ok(ContractMapper.ToSnapshotDto(result.Value!, player.Slot, overrides))
-                : ToErrorResult(result.Error!, player.Slot, overrides);
+                ? Results.Ok(ContractMapper.ToSnapshotDto(result.Value!, player.Slot, customizations))
+                : ToErrorResult(result.Error!, player.Slot, customizations);
         });
 
         api.MapPost("/games/{gameId}/proposal/resolve", async (
@@ -214,10 +237,10 @@ public static class BaldaEndpoints
                 request.AddToHouseDictionary);
 
             var result = await handler.HandleAsync(input, ct);
-            var overrides = await profiles.GetOverridesAsync(ct);
+            var customizations = await profiles.GetCustomizationsAsync(ct);
             return result.IsSuccess
-                ? Results.Ok(ContractMapper.ToSnapshotDto(result.Value!, player.Slot, overrides))
-                : ToErrorResult(result.Error!, player.Slot, overrides);
+                ? Results.Ok(ContractMapper.ToSnapshotDto(result.Value!, player.Slot, customizations))
+                : ToErrorResult(result.Error!, player.Slot, customizations);
         });
 
         api.MapPost("/games/{gameId}/pass", async (
@@ -239,10 +262,10 @@ public static class BaldaEndpoints
             var result = await handler.HandleAsync(
                 new GameActionInput(parsedId, playerId, request.CommandId, request.ExpectedVersion),
                 ct);
-            var overrides = await profiles.GetOverridesAsync(ct);
+            var customizations = await profiles.GetCustomizationsAsync(ct);
             return result.IsSuccess
-                ? Results.Ok(ContractMapper.ToSnapshotDto(result.Value!, player.Slot, overrides))
-                : ToErrorResult(result.Error!, player.Slot, overrides);
+                ? Results.Ok(ContractMapper.ToSnapshotDto(result.Value!, player.Slot, customizations))
+                : ToErrorResult(result.Error!, player.Slot, customizations);
         });
 
         api.MapPost("/games/{gameId}/resign", async (
@@ -264,10 +287,10 @@ public static class BaldaEndpoints
             var result = await handler.HandleAsync(
                 new GameActionInput(parsedId, playerId, request.CommandId, request.ExpectedVersion),
                 ct);
-            var overrides = await profiles.GetOverridesAsync(ct);
+            var customizations = await profiles.GetCustomizationsAsync(ct);
             return result.IsSuccess
-                ? Results.Ok(ContractMapper.ToSnapshotDto(result.Value!, player.Slot, overrides))
-                : ToErrorResult(result.Error!, player.Slot, overrides);
+                ? Results.Ok(ContractMapper.ToSnapshotDto(result.Value!, player.Slot, customizations))
+                : ToErrorResult(result.Error!, player.Slot, customizations);
         });
 
         api.MapGet("/dictionary/custom", async (HouseDictionaryHandler handler, CancellationToken ct) =>
@@ -334,7 +357,7 @@ public static class BaldaEndpoints
 
         app.MapGet("/auth/info", async (IUserDirectory users, PlayerProfileHandler profiles, CancellationToken ct) =>
         {
-            var overrides = isDevAuth ? await profiles.GetOverridesAsync(ct) : null;
+            var customizations = isDevAuth ? await profiles.GetCustomizationsAsync(ct) : null;
             return Results.Ok(new
             {
                 mode = isDevAuth ? "Development" : "EntraId",
@@ -342,7 +365,7 @@ public static class BaldaEndpoints
                     ? users.GetAllPlayers().Select(p => new
                     {
                         slot = (int)p.Slot,
-                        displayName = overrides is not null && overrides.TryGetValue(p.Slot, out var n) ? n : p.DisplayName,
+                        displayName = ContractMapper.ResolveName(p, customizations),
                     }).ToArray()
                     : [],
             });
@@ -463,13 +486,26 @@ public static class BaldaEndpoints
         return await next(context);
     }
 
+    private static CurrentUserDto BuildCurrentUserDto(
+        PlayerProfile player,
+        PlayerProfile opponent,
+        IReadOnlyDictionary<PlayerSlot, PlayerCustomization> customizations,
+        bool isDevAuth) => new(
+        player.Id.Value,
+        ContractMapper.ResolveName(player, customizations),
+        (int)player.Slot,
+        ContractMapper.ResolveColor(player.Slot, customizations),
+        ContractMapper.ResolveName(opponent, customizations),
+        ContractMapper.ResolveColor(opponent.Slot, customizations),
+        isDevAuth);
+
     private static IResult ToErrorResult(
         AppError error,
         PlayerSlot? viewerSlot,
-        IReadOnlyDictionary<PlayerSlot, string>? nameOverrides = null)
+        IReadOnlyDictionary<PlayerSlot, PlayerCustomization>? customizations = null)
     {
         var latest = error.LatestGame is not null && viewerSlot.HasValue
-            ? ContractMapper.ToSnapshotDto(error.LatestGame, viewerSlot.Value, nameOverrides)
+            ? ContractMapper.ToSnapshotDto(error.LatestGame, viewerSlot.Value, customizations)
             : null;
 
         var payload = new ApiErrorDto(error.Code, error.Message, latest);

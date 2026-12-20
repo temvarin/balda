@@ -43,6 +43,7 @@ builder.Services.AddScoped<SubmitMoveHandler>();
 builder.Services.AddScoped<ResolveProposalHandler>();
 builder.Services.AddScoped<PassTurnHandler>();
 builder.Services.AddScoped<ResignGameHandler>();
+builder.Services.AddScoped<DeleteGameHandler>();
 builder.Services.AddScoped<GetLobbyHandler>();
 builder.Services.AddScoped<GetGameHandler>();
 builder.Services.AddScoped<HouseDictionaryHandler>();

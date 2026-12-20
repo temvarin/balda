@@ -153,11 +153,11 @@ button:disabled {
   inline-size: 0.55rem;
   block-size: 0.55rem;
   border-radius: 50%;
-  background: var(--accent-teal);
+  background: var(--p-accent, var(--accent-teal));
 }
 
 .user-dot.slot-1 {
-  background: var(--accent-terra);
+  background: var(--p-accent, var(--accent-terra));
 }
 
 .card {
@@ -338,15 +338,102 @@ button:disabled {
 }
 
 .score-num.p1 {
-  color: var(--accent-terra-text);
+  color: var(--p-text, var(--accent-terra-text));
   font-size: 1.25rem;
   font-weight: 800;
 }
 
 .score-num.p2 {
-  color: var(--accent-teal-text);
+  color: var(--p-text, var(--accent-teal-text));
   font-size: 1.25rem;
   font-weight: 800;
+}
+
+.card-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.history-row-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.history-row-wrap .history-row {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.btn-delete-icon {
+  min-inline-size: var(--target-size);
+  min-block-size: var(--target-size);
+  padding: 0.4rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--ink-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.btn-delete-icon:hover:not(:disabled) {
+  color: var(--danger);
+  border-color: var(--danger);
+  background: var(--danger-bg);
+}
+
+.color-swatches {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.55rem;
+}
+
+.color-swatch {
+  position: relative;
+  min-block-size: 2.75rem;
+  border-radius: var(--radius-md);
+  border: 2px solid var(--border-subtle);
+  background: var(--p-bg);
+  color: var(--p-ink);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem;
+  padding: 0.35rem 0.25rem;
+}
+
+.swatch-dot {
+  inline-size: 1.4rem;
+  block-size: 1.4rem;
+  border-radius: 50%;
+  background: var(--p-accent);
+  display: grid;
+  place-items: center;
+  color: var(--p-ink);
+  font-size: 0.85rem;
+  font-weight: 900;
+}
+
+.swatch-label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--p-text);
+  line-height: 1;
+}
+
+.color-swatch[aria-pressed="true"] {
+  border-color: var(--p-accent);
+  box-shadow: 0 0 0 2px var(--p-bg);
+}
+
+.color-swatch.is-opponent {
+  border-style: dashed;
 }
 
 .history-list {

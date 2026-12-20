@@ -1,6 +1,7 @@
 using Balda.Contracts;
 using Balda.Domain.Model;
 using Balda.Domain.Ports;
+using Balda.Domain.Rules;
 
 namespace Balda.Server.Mapping;
 
@@ -9,10 +10,12 @@ public static class ContractMapper
     public static GameSnapshotDto ToSnapshotDto(
         Game game,
         PlayerSlot viewerSlot,
-        IReadOnlyDictionary<PlayerSlot, string>? nameOverrides = null)
+        IReadOnlyDictionary<PlayerSlot, PlayerCustomization>? customizations = null)
     {
-        var p1Name = ResolveName(game.Player1, nameOverrides);
-        var p2Name = ResolveName(game.Player2, nameOverrides);
+        var p1Name = ResolveName(game.Player1, customizations);
+        var p2Name = ResolveName(game.Player2, customizations);
+        var p1Color = ResolveColor(game.Player1.Slot, customizations);
+        var p2Color = ResolveColor(game.Player2.Slot, customizations);
         var pending = game.PendingProposal;
         PendingProposalDto? pendingDto = pending is null
             ? null
@@ -48,8 +51,8 @@ public static class ContractMapper
             game.Version,
             game.ConsecutivePasses,
             game.Board.ToFlatString(),
-            new PlayerDto(game.Player1.Id.Value, p1Name, 1, game.Player1Score),
-            new PlayerDto(game.Player2.Id.Value, p2Name, 2, game.Player2Score),
+            new PlayerDto(game.Player1.Id.Value, p1Name, 1, game.Player1Score, p1Color),
+            new PlayerDto(game.Player2.Id.Value, p2Name, 2, game.Player2Score, p2Color),
             (int)game.ActiveSlot,
             (int)viewerSlot,
             IsMyTurn: game.Status == GameStatus.Active && game.ActiveSlot == viewerSlot,
@@ -67,14 +70,24 @@ public static class ContractMapper
     public static GameSummaryDto ToSummaryDto(
         GameSummary summary,
         PlayerSlot viewerSlot,
-        IReadOnlyDictionary<PlayerSlot, string>? nameOverrides = null) => new(
+        IReadOnlyDictionary<PlayerSlot, PlayerCustomization>? customizations = null) => new(
         summary.Id.Value,
         (int)summary.BoardSize,
         summary.SeedWord,
         summary.Status.ToString(),
         summary.Version,
-        new PlayerDto(summary.Player1.Id.Value, ResolveName(summary.Player1, nameOverrides), 1, summary.Player1Score),
-        new PlayerDto(summary.Player2.Id.Value, ResolveName(summary.Player2, nameOverrides), 2, summary.Player2Score),
+        new PlayerDto(
+            summary.Player1.Id.Value,
+            ResolveName(summary.Player1, customizations),
+            1,
+            summary.Player1Score,
+            ResolveColor(summary.Player1.Slot, customizations)),
+        new PlayerDto(
+            summary.Player2.Id.Value,
+            ResolveName(summary.Player2, customizations),
+            2,
+            summary.Player2Score,
+            ResolveColor(summary.Player2.Slot, customizations)),
         (int)summary.ActiveSlot,
         (int)viewerSlot,
         IsMyTurn: summary.Status == GameStatus.Active && summary.ActiveSlot == viewerSlot,
@@ -86,8 +99,15 @@ public static class ContractMapper
         summary.PreviewFlatBoard,
         summary.UpdatedAtUtc);
 
-    private static string ResolveName(PlayerProfile profile, IReadOnlyDictionary<PlayerSlot, string>? overrides) =>
-        overrides is not null && overrides.TryGetValue(profile.Slot, out var custom)
-            ? custom
+    public static string ResolveName(PlayerProfile profile, IReadOnlyDictionary<PlayerSlot, PlayerCustomization>? customizations) =>
+        customizations is not null
+        && customizations.TryGetValue(profile.Slot, out var custom)
+        && !string.IsNullOrWhiteSpace(custom.DisplayName)
+            ? custom.DisplayName
             : profile.DisplayName;
+
+    public static string ResolveColor(PlayerSlot slot, IReadOnlyDictionary<PlayerSlot, PlayerCustomization>? customizations) =>
+        customizations is not null && customizations.TryGetValue(slot, out var custom)
+            ? PlayerColors.NormalizeOrDefault(custom.ColorKey, slot)
+            : PlayerColors.DefaultForSlot(slot);
 }

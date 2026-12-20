@@ -52,10 +52,19 @@
     private ElementReference _dialogRef;
     private bool _addToHouseDict = true;
     private bool _renderedOpen;
+    private bool _suppressReopenUntilClosed;
+
+    protected override void OnParametersSet()
+    {
+        if (!IsOpen || Proposal is null)
+        {
+            _suppressReopenUntilClosed = false;
+        }
+    }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (IsOpen && Proposal is not null && !_renderedOpen)
+        if (IsOpen && Proposal is not null && !_renderedOpen && !_suppressReopenUntilClosed)
         {
             _addToHouseDict = true;
             _renderedOpen = true;
@@ -68,8 +77,11 @@
         }
     }
 
-    private Task ResolveAsync(bool approve) =>
-        OnResolve.InvokeAsync((approve, approve && _addToHouseDict));
+    private Task ResolveAsync(bool approve)
+    {
+        _suppressReopenUntilClosed = true;
+        return OnResolve.InvokeAsync((approve, approve && _addToHouseDict));
+    }
 
     private static string PluralizePoints(int n)
     {

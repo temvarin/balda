@@ -6,13 +6,14 @@ namespace Balda.Application.Handlers;
 
 public sealed class PlayerProfileHandler(
     IPlayerProfileStore profileStore,
-    IUserDirectory userDirectory)
+    IUserDirectory userDirectory,
+    IGameNotifier gameNotifier)
 {
     public const int MaxDisplayNameLength = 24;
 
-    public async Task<IReadOnlyDictionary<PlayerSlot, string>> GetOverridesAsync(
+    public Task<IReadOnlyDictionary<PlayerSlot, PlayerCustomization>> GetCustomizationsAsync(
         CancellationToken cancellationToken = default) =>
-        await profileStore.GetDisplayNameOverridesAsync(cancellationToken);
+        profileStore.GetCustomizationsAsync(cancellationToken);
 
     public async Task<AppResult<PlayerProfile>> UpdateDisplayNameAsync(
         PlayerId actorId,
@@ -32,7 +33,36 @@ public sealed class PlayerProfileHandler(
         }
 
         await profileStore.SetDisplayNameAsync(player.Slot, trimmed, cancellationToken);
+        await gameNotifier.NotifyProfilesUpdatedAsync(
+            userDirectory.GetPlayerBySlot(PlayerSlot.Player1).Id,
+            userDirectory.GetPlayerBySlot(PlayerSlot.Player2).Id,
+            cancellationToken);
         return AppResult<PlayerProfile>.Success(player with { DisplayName = trimmed });
+    }
+
+    public async Task<AppResult<(PlayerProfile Player, string ColorKey)>> UpdateColorAsync(
+        PlayerId actorId,
+        string? rawColorKey,
+        CancellationToken cancellationToken = default)
+    {
+        var player = userDirectory.TryGetPlayer(actorId);
+        if (player is null)
+        {
+            return AppResult<(PlayerProfile, string)>.Failure(AppError.FromDomain(DomainError.ForbiddenPlayer()));
+        }
+
+        if (!PlayerColors.IsValid(rawColorKey))
+        {
+            return AppResult<(PlayerProfile, string)>.Failure(AppError.FromDomain(DomainError.InvalidPlayerColor()));
+        }
+
+        var normalized = rawColorKey!.Trim().ToLowerInvariant();
+        await profileStore.SetColorKeyAsync(player.Slot, normalized, cancellationToken);
+        await gameNotifier.NotifyProfilesUpdatedAsync(
+            userDirectory.GetPlayerBySlot(PlayerSlot.Player1).Id,
+            userDirectory.GetPlayerBySlot(PlayerSlot.Player2).Id,
+            cancellationToken);
+        return AppResult<(PlayerProfile, string)>.Success((player, normalized));
     }
 }
 
@@ -55,17 +85,17 @@ public sealed class GetLobbyHandler(
 
         var summaries = await gameRepository.ListSummariesAsync(cancellationToken);
         var houseWords = await houseDictionary.GetWordsAsync(cancellationToken);
-        var overrides = await profileStore.GetDisplayNameOverridesAsync(cancellationToken);
+        var customizations = await profileStore.GetCustomizationsAsync(cancellationToken);
         var opponent = userDirectory.GetOpponent(viewer.Slot);
 
-        if (overrides.TryGetValue(viewer.Slot, out var viewerName))
+        if (customizations.TryGetValue(viewer.Slot, out var viewerCustom) && !string.IsNullOrWhiteSpace(viewerCustom.DisplayName))
         {
-            viewer = viewer with { DisplayName = viewerName };
+            viewer = viewer with { DisplayName = viewerCustom.DisplayName };
         }
 
-        if (overrides.TryGetValue(opponent.Slot, out var opponentName))
+        if (customizations.TryGetValue(opponent.Slot, out var oppCustom) && !string.IsNullOrWhiteSpace(oppCustom.DisplayName))
         {
-            opponent = opponent with { DisplayName = opponentName };
+            opponent = opponent with { DisplayName = oppCustom.DisplayName };
         }
 
         var active = summaries

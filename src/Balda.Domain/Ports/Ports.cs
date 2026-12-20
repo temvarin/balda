@@ -65,12 +65,15 @@ public interface IGameRepository
     Task<StoredDocument<Game>?> GetAsync(GameId id, CancellationToken cancellationToken = default);
     Task<string> CreateAsync(Game game, CancellationToken cancellationToken = default);
     Task<string> SaveAsync(Game game, string expectedETag, CancellationToken cancellationToken = default);
+    Task<bool> DeleteAsync(GameId id, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<GameSummary>> ListSummariesAsync(CancellationToken cancellationToken = default);
 }
 
 public interface IGameNotifier
 {
     Task NotifyGameUpdatedAsync(Game game, CancellationToken cancellationToken = default);
+    Task NotifyGameDeletedAsync(GameId gameId, PlayerId player1Id, PlayerId player2Id, CancellationToken cancellationToken = default);
+    Task NotifyProfilesUpdatedAsync(PlayerId player1Id, PlayerId player2Id, CancellationToken cancellationToken = default);
 }
 
 public interface IPushSubscriptionStore
@@ -116,8 +119,11 @@ public interface IUserDirectory
     PlayerProfile GetOpponent(PlayerSlot slot);
 }
 
+public sealed record PlayerCustomization(string? DisplayName, string? ColorKey);
+
 public interface IPlayerProfileStore
 {
-    Task<IReadOnlyDictionary<PlayerSlot, string>> GetDisplayNameOverridesAsync(CancellationToken cancellationToken = default);
+    Task<IReadOnlyDictionary<PlayerSlot, PlayerCustomization>> GetCustomizationsAsync(CancellationToken cancellationToken = default);
     Task SetDisplayNameAsync(PlayerSlot slot, string displayName, CancellationToken cancellationToken = default);
+    Task SetColorKeyAsync(PlayerSlot slot, string colorKey, CancellationToken cancellationToken = default);
 }

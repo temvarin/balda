@@ -242,4 +242,30 @@ public sealed class GameRulesTests
         Assert.Equal('А', game.Board.GetCell(new CellCoord(3, 0)));
         Assert.Equal('С', game.Board.GetCell(new CellCoord(3, 6)));
     }
+
+    [Theory]
+    [InlineData("terracotta")]
+    [InlineData("teal")]
+    [InlineData("plum")]
+    [InlineData("cobalt")]
+    [InlineData("olive")]
+    [InlineData("ochre")]
+    [InlineData("crimson")]
+    [InlineData("indigo")]
+    public void PlayerColors_AcceptsKnownKeys(string key)
+    {
+        Assert.True(PlayerColors.IsValid(key));
+        Assert.Equal(key, PlayerColors.NormalizeOrDefault(key, PlayerSlot.Player1));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("neon-pink")]
+    [InlineData("#ff0000")]
+    public void PlayerColors_RejectsUnknownKeysAndFallsBack(string key)
+    {
+        Assert.False(PlayerColors.IsValid(key));
+        Assert.Equal(PlayerColors.Terracotta, PlayerColors.NormalizeOrDefault(key, PlayerSlot.Player1));
+        Assert.Equal(PlayerColors.Teal, PlayerColors.NormalizeOrDefault(key, PlayerSlot.Player2));
+    }
 }

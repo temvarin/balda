@@ -1,6 +1,7 @@
 @page "/"
 @inject BaldaApiClient Api
 @inject GameHubService Hub
+@inject BaldaJsInterop Js
 @inject NavigationManager Navigation
 @implements IDisposable
 
@@ -57,7 +58,9 @@
               class="user-pill"
               aria-label="Открыть настройки"
               @onclick="() => _settingsOpen = true">
-        <span class="user-dot slot-@_lobby.CurrentUser.Slot" aria-hidden="true"></span>
+        <span class="user-dot slot-@_lobby.CurrentUser.Slot"
+              data-p-color="@_lobby.CurrentUser.ColorKey"
+              aria-hidden="true"></span>
         <span>@_lobby.CurrentUser.DisplayName</span>
       </button>
     </header>
@@ -71,18 +74,33 @@
     {
       var featured = _lobby.ActiveGames[0];
       <section class="card" aria-label="Текущая партия">
-        @if (featured.NeedsMyApproval)
-        {
-          <span class="turn-badge approval">Проверка слова «@featured.PendingProposalWord»</span>
-        }
-        else if (featured.IsMyTurn)
-        {
-          <span class="turn-badge my-turn">Ваш ход · @featured.BoardSize×@featured.BoardSize</span>
-        }
-        else
-        {
-          <span class="turn-badge waiting">Ход соперника · @featured.BoardSize×@featured.BoardSize</span>
-        }
+        <div class="card-top-row">
+          @if (featured.NeedsMyApproval)
+          {
+            <span class="turn-badge approval">Проверка слова «@featured.PendingProposalWord»</span>
+          }
+          else if (featured.IsMyTurn)
+          {
+            <span class="turn-badge my-turn">Ваш ход · @featured.BoardSize×@featured.BoardSize</span>
+          }
+          else
+          {
+            <span class="turn-badge waiting">Ход соперника · @featured.BoardSize×@featured.BoardSize</span>
+          }
+
+          <button type="button"
+                  class="btn-delete-icon"
+                  aria-label="Удалить партию"
+                  @onclick="@(() => PromptDeleteAsync(featured))">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="3 6 5 6 21 6" />
+              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+              <path d="M10 11v6" />
+              <path d="M14 11v6" />
+              <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+            </svg>
+          </button>
+        </div>
 
         <div class="mini-board"
              style="grid-template-columns: repeat(@featured.BoardSize, 1fr);"
@@ -95,9 +113,9 @@
 
         <div class="score-row">
           <span>@featured.Player1.DisplayName</span>
-          <span class="score-num p1">@featured.Player1.Score</span>
+          <span class="score-num p1" data-p-color="@featured.Player1.ColorKey">@featured.Player1.Score</span>
           <span>:</span>
-          <span class="score-num p2">@featured.Player2.Score</span>
+          <span class="score-num p2" data-p-color="@featured.Player2.ColorKey">@featured.Player2.Score</span>
           <span>@featured.Player2.DisplayName</span>
         </div>
 
@@ -110,13 +128,25 @@
           <h2 class="section-heading">Другие партии</h2>
           @foreach (var game in _lobby.ActiveGames.Skip(1))
           {
-            <a class="history-row" href="@($"/game/{game.GameId}")">
-              <span>
-                <strong>@game.SeedWord</strong>
-                <span class="hint-text"> · @game.BoardSize×@game.BoardSize</span>
-              </span>
-              <span class="hint-text">@game.Player1.Score:@game.Player2.Score</span>
-            </a>
+            <div class="history-row-wrap">
+              <a class="history-row" href="@($"/game/{game.GameId}")">
+                <span>
+                  <strong>@game.SeedWord</strong>
+                  <span class="hint-text"> · @game.BoardSize×@game.BoardSize</span>
+                </span>
+                <span class="hint-text">@game.Player1.Score:@game.Player2.Score</span>
+              </a>
+              <button type="button"
+                      class="btn-delete-icon"
+                      aria-label="@($"Удалить партию {game.SeedWord}")"
+                      @onclick="@(() => PromptDeleteAsync(game))">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="3 6 5 6 21 6" />
+                  <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                  <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+                </svg>
+              </button>
+            </div>
           }
         </section>
       }
@@ -153,10 +183,22 @@
           var label = game.WinnerSlot is null
             ? "Ничья"
             : game.WinnerSlot == game.ViewerSlot ? "Победа" : "Поражение";
-          <a class="history-row" href="@($"/game/{game.GameId}")">
-            <span><strong>@label</strong> @game.Player1.Score:@game.Player2.Score</span>
-            <span class="hint-text">@game.SeedWord · @game.BoardSize×@game.BoardSize</span>
-          </a>
+          <div class="history-row-wrap">
+            <a class="history-row" href="@($"/game/{game.GameId}")">
+              <span><strong>@label</strong> @game.Player1.Score:@game.Player2.Score</span>
+              <span class="hint-text">@game.SeedWord · @game.BoardSize×@game.BoardSize</span>
+            </a>
+            <button type="button"
+                    class="btn-delete-icon"
+                    aria-label="@($"Удалить партию {game.SeedWord}")"
+                    @onclick="@(() => PromptDeleteAsync(game))">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="3 6 5 6 21 6" />
+                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+              </svg>
+            </button>
+          </div>
         }
       </section>
     }
@@ -168,7 +210,30 @@
     <SettingsHistoryDialog IsOpen="@_settingsOpen"
                            Game="@null"
                            OnClosed="() => _settingsOpen = false"
-                           OnDisplayNameChanged="OnDisplayNameChangedAsync" />
+                           OnDisplayNameChanged="OnProfileChangedAsync"
+                           OnColorChanged="OnProfileChangedAsync" />
+
+    <dialog @ref="_deleteDialogRef"
+            class="balda-dialog"
+            closedby="any"
+            aria-labelledby="delete-game-title"
+            @onclose="CancelDeleteNative">
+      @if (_gameToDelete is not null)
+      {
+        <h1 id="delete-game-title" class="dialog-title">Удалить партию?</h1>
+        <p class="hint-text" style="text-align:center;">
+          Партия <strong>«@_gameToDelete.SeedWord»</strong> исчезнет для обоих игроков без сдачи и без влияния на счёт.
+        </p>
+        <div class="dialog-actions">
+          <button type="button" class="btn btn-secondary" autofocus @onclick="CancelDeleteAsync">
+            Отмена
+          </button>
+          <button type="button" class="btn btn-danger" disabled="@_deleting" @onclick="ConfirmDeleteAsync">
+            @(_deleting ? "…" : "Удалить")
+          </button>
+        </div>
+      }
+    </dialog>
   }
 </main>
 
@@ -177,15 +242,20 @@
     private bool _needsLogin;
     private bool _forbidden;
     private bool _creating;
+    private bool _deleting;
     private bool _settingsOpen;
     private int _newBoardSize = 5;
     private string? _errorMessage;
     private AuthInfoDto? _authInfo;
     private LobbyDto? _lobby;
+    private GameSummaryDto? _gameToDelete;
+    private ElementReference _deleteDialogRef;
 
     protected override async Task OnInitializedAsync()
     {
         Hub.GameUpdated += OnHubGameUpdated;
+        Hub.GameDeleted += OnHubGameDeleted;
+        Hub.ProfilesUpdated += OnHubProfilesUpdated;
         await LoadLobbyAsync();
     }
 
@@ -242,9 +312,70 @@
         }
     }
 
-    private Task OnDisplayNameChangedAsync(string _) => LoadLobbyAsync();
+    private async Task PromptDeleteAsync(GameSummaryDto game)
+    {
+        _gameToDelete = game;
+        await InvokeAsync(StateHasChanged);
+        await Js.ShowModalAsync(_deleteDialogRef);
+    }
+
+    private async Task CancelDeleteAsync()
+    {
+        _gameToDelete = null;
+        await Js.CloseDialogAsync(_deleteDialogRef);
+    }
+
+    private void CancelDeleteNative()
+    {
+        _gameToDelete = null;
+    }
+
+    private async Task ConfirmDeleteAsync()
+    {
+        if (_gameToDelete is null) return;
+        _deleting = true;
+        var id = _gameToDelete.GameId;
+        try
+        {
+            var ok = await Api.DeleteGameAsync(id);
+            _gameToDelete = null;
+            await Js.CloseDialogAsync(_deleteDialogRef);
+            if (ok)
+            {
+                await LoadLobbyAsync();
+            }
+            else
+            {
+                _errorMessage = "Не удалось удалить партию.";
+            }
+        }
+        finally
+        {
+            _deleting = false;
+        }
+    }
+
+    private Task OnProfileChangedAsync(string _) => LoadLobbyAsync();
 
     private async void OnHubGameUpdated(GameSnapshotDto _)
+    {
+        await InvokeAsync(async () =>
+        {
+            await LoadLobbyAsync();
+            StateHasChanged();
+        });
+    }
+
+    private async void OnHubGameDeleted(string _)
+    {
+        await InvokeAsync(async () =>
+        {
+            await LoadLobbyAsync();
+            StateHasChanged();
+        });
+    }
+
+    private async void OnHubProfilesUpdated()
     {
         await InvokeAsync(async () =>
         {
@@ -256,5 +387,7 @@
     public void Dispose()
     {
         Hub.GameUpdated -= OnHubGameUpdated;
+        Hub.GameDeleted -= OnHubGameDeleted;
+        Hub.ProfilesUpdated -= OnHubProfilesUpdated;
     }
 }

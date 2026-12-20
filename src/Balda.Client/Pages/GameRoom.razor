@@ -26,7 +26,7 @@ else if (_game is null)
 }
 else
 {
-  <div class="game-shell">
+  <div class="game-shell path-color-scope" data-path-color="@ActivePathColorKey">
     @* 1. Compact Touch Header *@
     <header class="score-header">
       <a class="btn btn-icon" href="/" aria-label="В лобби">
@@ -36,7 +36,8 @@ else
       </a>
 
       <div class="header-players">
-        <div class="player-pill p1 @(_game.ActiveSlot == 1 && _game.Status != "Completed" ? "active" : "")">
+        <div class="player-pill p1 @(_game.ActiveSlot == 1 && _game.Status != "Completed" ? "active" : "")"
+             data-p-color="@_game.Player1.ColorKey">
           @if (_game.ActiveSlot == 1 && _game.Status != "Completed")
           {
             <span class="turn-dot p1" aria-hidden="true"></span>
@@ -49,7 +50,8 @@ else
           <span class="conn-dot @(_connected ? "" : "offline")" aria-hidden="true"></span>@StatusLabel
         </span>
 
-        <div class="player-pill p2 @(_game.ActiveSlot == 2 && _game.Status != "Completed" ? "active" : "")">
+        <div class="player-pill p2 @(_game.ActiveSlot == 2 && _game.Status != "Completed" ? "active" : "")"
+             data-p-color="@_game.Player2.ColorKey">
           @if (_game.ActiveSlot == 2 && _game.Status != "Completed")
           {
             <span class="turn-dot p2" aria-hidden="true"></span>
@@ -71,7 +73,7 @@ else
     </header>
 
     @* 2. Center Board Stage *@
-    <main class="board-stage">
+    <main class="board-stage new-color-scope" data-new-color="@ContrastingNewTileColorKey">
       <div class="step-hint">@StepHint</div>
 
       @if (!string.IsNullOrEmpty(_toastMessage))
@@ -131,7 +133,7 @@ else
         }
 
         <button type="button"
-                class="btn btn-primary"
+                class="btn btn-path-primary"
                 disabled="@(!CanSubmitMove || _busy)"
                 @onclick="SubmitMoveAsync">
           @(_busy ? "…" : "Отправить")
@@ -154,11 +156,14 @@ else
                          IsOpen="@_settingsOpen"
                          OnClosed="() => _settingsOpen = false"
                          OnResign="ResignAsync"
-                         OnDisplayNameChanged="OnDisplayNameChangedAsync" />
+                         OnDeleteGame="DeleteGameAsync"
+                         OnDisplayNameChanged="OnProfileChangedAsync"
+                         OnColorChanged="OnProfileChangedAsync" />
 
   <GameEndDialog Game="@_game"
-                 IsOpen="@(_game.Status == "Completed" && !_settingsOpen)"
+                 IsOpen="@(_game.Status == "Completed" && !_settingsOpen && !_endDialogDismissed)"
                  IsBusy="@_busy"
+                 OnClosed="() => _endDialogDismissed = true"
                  OnRematch="RematchAsync" />
 }
 
@@ -169,6 +174,7 @@ else
     private bool _busy;
     private bool _connected;
     private bool _settingsOpen;
+    private bool _endDialogDismissed;
     private string? _errorMessage;
     private string? _toastMessage;
     private bool _toastIsOk;
@@ -181,6 +187,35 @@ else
     private Guid? _pendingCommandId;
 
     private DotNetObjectReference<GameRoom>? _resumeRef;
+
+    private string ActivePathColorKey
+    {
+        get
+        {
+            if (_game is null) return "terracotta";
+            var activePlayer = _game.ActiveSlot == 1 ? _game.Player1 : _game.Player2;
+            return activePlayer.ColorKey;
+        }
+    }
+
+    private string ContrastingNewTileColorKey
+    {
+        get
+        {
+            if (_game is null) return "teal";
+            var activeColor = ActivePathColorKey;
+            var opponentColor = _game.ActiveSlot == 1 ? _game.Player2.ColorKey : _game.Player1.ColorKey;
+            if (!string.Equals(activeColor, opponentColor, StringComparison.OrdinalIgnoreCase))
+            {
+                return opponentColor;
+            }
+
+            // Fallback ensures newly placed "+" tile always contrasts cleanly against the path.
+            return string.Equals(activeColor, "teal", StringComparison.OrdinalIgnoreCase)
+                ? "terracotta"
+                : "teal";
+        }
+    }
 
     private bool CanSubmitMove =>
         _game is { IsMyTurn: true }
@@ -254,6 +289,7 @@ else
     protected override async Task OnParametersSetAsync()
     {
         _loading = true;
+        _endDialogDismissed = false;
         ResetTurnDraft();
         await LoadGameAsync();
     }
@@ -261,6 +297,8 @@ else
     protected override async Task OnInitializedAsync()
     {
         Hub.GameUpdated += OnGameUpdated;
+        Hub.GameDeleted += OnGameDeleted;
+        Hub.ProfilesUpdated += OnProfilesUpdated;
         Hub.ConnectionChanged += OnConnectionChanged;
         _resumeRef = DotNetObjectReference.Create(this);
         await Js.AttachResumeListenerAsync(_resumeRef);
@@ -527,7 +565,44 @@ else
         }
     }
 
-    private Task OnDisplayNameChangedAsync(string _) => LoadGameAsync();
+    private Task OnProfileChangedAsync(string _) => LoadGameAsync();
+
+    private async Task DeleteGameAsync()
+    {
+        if (_game is null) return;
+        _busy = true;
+        try
+        {
+            var ok = await Api.DeleteGameAsync(_game.GameId);
+            if (ok)
+            {
+                Navigation.NavigateTo("/");
+            }
+            else
+            {
+                ShowToast("Не удалось удалить партию.", ok: false);
+            }
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void OnGameDeleted(string deletedGameId)
+    {
+        if (!string.Equals(deletedGameId, GameId, StringComparison.Ordinal)) return;
+        InvokeAsync(() => Navigation.NavigateTo("/"));
+    }
+
+    private void OnProfilesUpdated()
+    {
+        InvokeAsync(async () =>
+        {
+            await LoadGameAsync();
+            StateHasChanged();
+        });
+    }
 
     private async Task ResignAsync()
     {
@@ -640,6 +715,8 @@ else
     public async ValueTask DisposeAsync()
     {
         Hub.GameUpdated -= OnGameUpdated;
+        Hub.GameDeleted -= OnGameDeleted;
+        Hub.ProfilesUpdated -= OnProfilesUpdated;
         Hub.ConnectionChanged -= OnConnectionChanged;
         try
         {

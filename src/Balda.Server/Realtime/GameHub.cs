@@ -52,12 +52,29 @@ public sealed class SignalRGameNotifier(
 {
     public async Task NotifyGameUpdatedAsync(Game game, CancellationToken cancellationToken = default)
     {
-        var overrides = await profileStore.GetDisplayNameOverridesAsync(cancellationToken);
-        var p1Snapshot = ContractMapper.ToSnapshotDto(game, PlayerSlot.Player1, overrides);
-        var p2Snapshot = ContractMapper.ToSnapshotDto(game, PlayerSlot.Player2, overrides);
+        var customizations = await profileStore.GetCustomizationsAsync(cancellationToken);
+        var p1Snapshot = ContractMapper.ToSnapshotDto(game, PlayerSlot.Player1, customizations);
+        var p2Snapshot = ContractMapper.ToSnapshotDto(game, PlayerSlot.Player2, customizations);
 
         await Task.WhenAll(
             hubContext.Clients.Group(GameHub.PlayerGroup(game.Player1.Id)).OnGameUpdated(p1Snapshot),
             hubContext.Clients.Group(GameHub.PlayerGroup(game.Player2.Id)).OnGameUpdated(p2Snapshot));
     }
+
+    public Task NotifyGameDeletedAsync(
+        GameId gameId,
+        PlayerId player1Id,
+        PlayerId player2Id,
+        CancellationToken cancellationToken = default) =>
+        Task.WhenAll(
+            hubContext.Clients.Group(GameHub.PlayerGroup(player1Id)).OnGameDeleted(gameId.Value),
+            hubContext.Clients.Group(GameHub.PlayerGroup(player2Id)).OnGameDeleted(gameId.Value));
+
+    public Task NotifyProfilesUpdatedAsync(
+        PlayerId player1Id,
+        PlayerId player2Id,
+        CancellationToken cancellationToken = default) =>
+        Task.WhenAll(
+            hubContext.Clients.Group(GameHub.PlayerGroup(player1Id)).OnProfilesUpdated(),
+            hubContext.Clients.Group(GameHub.PlayerGroup(player2Id)).OnProfilesUpdated());
 }

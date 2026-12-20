@@ -14,20 +14,25 @@ public static class BaldaConstants
 public interface IGameClient
 {
     Task OnGameUpdated(GameSnapshotDto snapshot);
+    Task OnGameDeleted(string gameId);
+    Task OnProfilesUpdated();
 }
 
 public sealed record CurrentUserDto(
     string Id,
     string DisplayName,
     int Slot,
+    string ColorKey,
     string OpponentDisplayName,
+    string OpponentColorKey,
     bool IsDevelopmentAuth);
 
 public sealed record PlayerDto(
     string Id,
     string DisplayName,
     int Slot,
-    int Score);
+    int Score,
+    string ColorKey);
 
 public sealed record CellCoordDto(int Row, int Col);
 
@@ -103,6 +108,8 @@ public sealed record HouseDictionaryDto(IReadOnlyList<string> Words);
 public sealed record CreateGameRequest(int BoardSize);
 
 public sealed record UpdateDisplayNameRequest(string DisplayName);
+
+public sealed record UpdatePlayerColorRequest(string ColorKey);
 
 public sealed record SubmitMoveRequest(
     Guid CommandId,

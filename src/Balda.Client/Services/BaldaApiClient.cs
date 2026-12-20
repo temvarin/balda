@@ -46,6 +46,17 @@ public sealed class BaldaApiClient(HttpClient httpClient)
     public Task<ApiCallResult<CurrentUserDto>> UpdateDisplayNameAsync(string displayName, CancellationToken ct = default) =>
         SendAsync<CurrentUserDto>(HttpMethod.Put, "/api/profile/display-name", new UpdateDisplayNameRequest(displayName), ct);
 
+    public Task<ApiCallResult<CurrentUserDto>> UpdateColorAsync(string colorKey, CancellationToken ct = default) =>
+        SendAsync<CurrentUserDto>(HttpMethod.Put, "/api/profile/color", new UpdatePlayerColorRequest(colorKey), ct);
+
+    public async Task<bool> DeleteGameAsync(string gameId, CancellationToken ct = default)
+    {
+        using var message = new HttpRequestMessage(HttpMethod.Delete, $"/api/games/{Uri.EscapeDataString(gameId)}");
+        message.Headers.Add(BaldaConstants.CsrfHeaderName, BaldaConstants.CsrfHeaderValue);
+        using var response = await httpClient.SendAsync(message, ct);
+        return response.IsSuccessStatusCode;
+    }
+
     public Task<ApiCallResult<GameSnapshotDto>> CreateGameAsync(int boardSize, CancellationToken ct = default) =>
         SendAsync<GameSnapshotDto>(HttpMethod.Post, "/api/games", new CreateGameRequest(boardSize), ct);
 

@@ -67,6 +67,9 @@ public sealed record DomainError(string Code, string Message)
 
     public static DomainError InvalidDisplayName() =>
         new("invalid_display_name", "Имя должно содержать от 1 до 24 символов.");
+
+    public static DomainError InvalidPlayerColor() =>
+        new("invalid_player_color", "Выбран недопустимый цвет игрока.");
 }
 
 public sealed class DomainResult<T>
