@@ -38,24 +38,17 @@ else
       <div class="header-players">
         <div class="player-pill p1 @(_game.ActiveSlot == 1 && _game.Status != "Completed" ? "active" : "")"
              data-p-color="@_game.Player1.ColorKey">
-          @if (_game.ActiveSlot == 1 && _game.Status != "Completed")
-          {
-            <span class="turn-dot p1" aria-hidden="true"></span>
-          }
           <span class="p-name">@_game.Player1.DisplayName</span>
           <span>@_game.Player1.Score</span>
         </div>
 
-        <span class="turn-status-text" title="@(_connected ? "В сети" : "Переподключение")">
-          <span class="conn-dot @(_connected ? "" : "offline")" aria-hidden="true"></span>@StatusLabel
-        </span>
+        @if (!_connected)
+        {
+          <span class="conn-dot offline" title="Переподключение" aria-label="Переподключение"></span>
+        }
 
         <div class="player-pill p2 @(_game.ActiveSlot == 2 && _game.Status != "Completed" ? "active" : "")"
              data-p-color="@_game.Player2.ColorKey">
-          @if (_game.ActiveSlot == 2 && _game.Status != "Completed")
-          {
-            <span class="turn-dot p2" aria-hidden="true"></span>
-          }
           <span class="p-name">@_game.Player2.DisplayName</span>
           <span>@_game.Player2.Score</span>
         </div>
@@ -89,72 +82,55 @@ else
 
     @* 2. Center Board Stage *@
     <main class="board-stage new-color-scope" data-new-color="@ContrastingNewTileColorKey">
-      <div class="board-top-strip">
-        @if (LastPlayedWord is not null)
-        {
-          <button type="button"
-                  class="last-word-chip"
-                  data-p-color="@LastPlayedColorKey"
-                  aria-label="@($"Последнее слово: {LastPlayedMoverName}, {LastPlayedWord.Word}, плюс {LastPlayedWord.Points}. Открыть толкование")"
-                  @onclick='() => OpenDefinitionAsync(LastPlayedWord.Word, $"сыграл(а) {LastPlayedMoverName} (+{LastPlayedWord.Points})")'>
-            <span class="last-word-dot" aria-hidden="true"></span>
-            <span>@LastPlayedMoverName:</span>
-            <span class="last-word-word">@LastPlayedWord.Word</span>
-            <span>+@LastPlayedWord.Points</span>
-            <span class="last-word-info" aria-hidden="true">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="12" cy="12" r="10" />
-                <line x1="12" y1="16" x2="12" y2="12" />
-                <line x1="12" y1="8" x2="12.01" y2="8" />
-              </svg>
-            </span>
-          </button>
-        }
-        <div class="step-hint">@StepHint</div>
-      </div>
-
-      @if (_chatPreviewMessage is not null && !_chatOpen)
-      {
-        <button type="button"
-                class="chat-preview-toast"
-                data-p-color="@_chatPreviewMessage.SenderColorKey"
-                @onclick="OpenChatAsync">
-          <span class="chat-preview-sender">@_chatPreviewMessage.SenderDisplayName:</span>
-          <span class="chat-preview-text">@_chatPreviewMessage.Text</span>
-        </button>
-      }
-      else if (!string.IsNullOrEmpty(_toastMessage))
+      @if (!string.IsNullOrEmpty(_toastMessage))
       {
         <div class="inline-toast @(_toastIsOk ? "ok" : "")" role="status">@_toastMessage</div>
       }
 
-      <BaldaBoard BoardSize="@_game.BoardSize"
-                  FlatBoard="@_game.FlatBoard"
-                  IsMyTurn="@_game.IsMyTurn"
-                  ShowReadOnlyHighlight="@(_game.PendingProposal is not null)"
-                  IsGhostPath="@IsShowingLastWord"
-                  GhostColorKey="@LastPlayedColorKey"
-                  PlacedCell="@DisplayPlacedCell"
-                  PlacedLetter="@DisplayPlacedLetter"
-                  ActivePath="@DisplayPath"
-                  OnCellTapped="HandleCellTapped"
-                  OnPathCellEntered="HandlePathCellEntered" />
+      <div class="board-canvas">
+        <BaldaBoard BoardSize="@_game.BoardSize"
+                    FlatBoard="@_game.FlatBoard"
+                    IsMyTurn="@_game.IsMyTurn"
+                    ShowReadOnlyHighlight="@(_game.PendingProposal is not null)"
+                    IsGhostPath="@IsShowingLastWord"
+                    GhostColorKey="@LastPlayedColorKey"
+                    PlacedCell="@DisplayPlacedCell"
+                    PlacedLetter="@DisplayPlacedLetter"
+                    ActivePath="@DisplayPath"
+                    OnCellTapped="HandleCellTapped"
+                    OnPathCellEntered="HandlePathCellEntered" />
+      </div>
     </main>
 
-    @* 3. Word Preview & Submit Strip *@
+    @* 3. Frameless Word / Last-Word & Action Strip *@
     <section class="preview-bar" aria-label="Текущее слово">
       @if (!string.IsNullOrEmpty(CurrentWord))
       {
         <div class="word-preview">
           <span>@CurrentWord</span>
-          <span class="word-points">+@CurrentWord.Length</span>
         </div>
+      }
+      else if (LastPlayedWord is not null)
+      {
+        <button type="button"
+                class="last-word-chip"
+                data-p-color="@LastPlayedColorKey"
+                aria-label="@($"Последнее слово: {LastPlayedWord.Word}. Открыть толкование")"
+                @onclick='() => OpenDefinitionAsync(LastPlayedWord.Word, $"сыграл(а) {LastPlayedMoverName} (+{LastPlayedWord.Points})")'>
+          <span class="last-word-dot" aria-hidden="true"></span>
+          <span class="last-word-word">@LastPlayedWord.Word</span>
+          <span class="last-word-info" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10" />
+              <line x1="12" y1="16" x2="12" y2="12" />
+              <line x1="12" y1="8" x2="12.01" y2="8" />
+            </svg>
+          </span>
+        </button>
       }
       else
       {
-        <div class="word-preview empty">
-          @(_game.IsMyTurn ? "Соберите слово" : "Ожидание хода")
-        </div>
+        <div class="word-preview empty" aria-hidden="true"></div>
       }
 
       <div class="preview-actions">
@@ -263,8 +239,6 @@ else
     private string? _chatError;
     private int _unreadChatCount;
     private readonly List<ChatMessageDto> _chatMessages = [];
-    private ChatMessageDto? _chatPreviewMessage;
-    private CancellationTokenSource? _previewCts;
 
     // Word definition sheet state
     private bool _defOpen;
@@ -377,41 +351,6 @@ else
         }
     }
 
-    private string StatusLabel
-    {
-        get
-        {
-            if (_game is null) return "";
-            if (_game.Status == "Completed") return "Финиш";
-            if (_game.Status == "AwaitingApproval") return "Проверка";
-            return _game.IsMyTurn ? $"Ваш ход · {_game.BoardSize}×{_game.BoardSize}" : "Ход соперника";
-        }
-    }
-
-    private string StepHint
-    {
-        get
-        {
-            if (_game is null) return "";
-            if (_game.Status == "Completed") return "Партия завершена";
-            if (_game.Status == "AwaitingApproval")
-            {
-                return _game.CanResolveProposal
-                    ? "Проверьте предложенное слово"
-                    : $"Ждём подтверждения слова «{_game.PendingProposal?.Word}»…";
-            }
-            if (!_game.IsMyTurn)
-            {
-                var opp = _game.ViewerSlot == 1 ? _game.Player2.DisplayName : _game.Player1.DisplayName;
-                return $"Сейчас ходит {opp}";
-            }
-            if (_placedCell is null) return "1. Нажмите пустую клетку рядом с буквой";
-            if (string.IsNullOrEmpty(_placedLetter)) return "2. Выберите букву на клавиатуре ниже";
-            if (_path.Count < 2 || !_path.Contains(_placedCell)) return "3. Проведите или нажмите по буквам слова";
-            return "Готово — нажмите «Отправить»";
-        }
-    }
-
     protected override async Task OnParametersSetAsync()
     {
         _loading = true;
@@ -420,7 +359,6 @@ else
         _defOpen = false;
         _chatMessages.Clear();
         _unreadChatCount = 0;
-        _chatPreviewMessage = null;
         ResetTurnDraft();
         await LoadGameAsync();
         if (_game is not null)
@@ -804,8 +742,6 @@ else
 
     private async Task OpenChatAsync()
     {
-        _chatPreviewMessage = null;
-        _previewCts?.Cancel();
         _chatError = null;
         _chatOpen = true;
         _unreadChatCount = 0;
@@ -858,7 +794,6 @@ else
             else if (message.SenderSlot != _game.ViewerSlot)
             {
                 _unreadChatCount++;
-                ShowChatPreview(message);
             }
 
             StateHasChanged();
@@ -879,35 +814,6 @@ else
         }
 
         return true;
-    }
-
-    private void ShowChatPreview(ChatMessageDto message)
-    {
-        _previewCts?.Cancel();
-        _previewCts?.Dispose();
-        var cts = new CancellationTokenSource();
-        _previewCts = cts;
-        _chatPreviewMessage = message;
-
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                await Task.Delay(TimeSpan.FromSeconds(5), cts.Token);
-                await InvokeAsync(() =>
-                {
-                    if (_chatPreviewMessage?.MessageId == message.MessageId)
-                    {
-                        _chatPreviewMessage = null;
-                        StateHasChanged();
-                    }
-                });
-            }
-            catch (OperationCanceledException)
-            {
-                // Ignored when replaced or opened.
-            }
-        });
     }
 
     private Task HandleInspectWordAsync((string Word, string? Subtitle) payload) =>
@@ -1050,8 +956,6 @@ else
         Hub.ProfilesUpdated -= OnProfilesUpdated;
         Hub.ChatMessageReceived -= OnChatMessageReceived;
         Hub.ConnectionChanged -= OnConnectionChanged;
-        _previewCts?.Cancel();
-        _previewCts?.Dispose();
         try
         {
             await Js.DetachResumeListenerAsync();

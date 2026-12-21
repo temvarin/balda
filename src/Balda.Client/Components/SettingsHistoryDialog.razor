@@ -7,10 +7,10 @@
         aria-labelledby="settings-dialog-title"
         @onclose="HandleNativeClose">
   <div class="dialog-header-row">
-    <h1 id="settings-dialog-title" class="section-heading">Меню</h1>
+    <h1 id="settings-dialog-title" class="section-heading">@(Game is null ? "Профиль и настройки" : "Меню")</h1>
     <button type="button"
             class="btn btn-icon"
-            aria-label="Закрыть меню"
+            aria-label="@(Game is null ? "Закрыть настройки" : "Закрыть меню")"
             @onclick="RequestCloseAsync">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
         <line x1="18" y1="6" x2="6" y2="18" />
@@ -19,14 +19,17 @@
     </button>
   </div>
 
-  <div class="segmented subtle" role="tablist" aria-label="Разделы меню">
-    <button type="button" role="tab" aria-selected="@(_tab == "words" ? "true" : "false")" aria-pressed="@(_tab == "words" ? "true" : "false")" @onclick='() => _tab = "words"'>
-      Слова
-    </button>
-    <button type="button" role="tab" aria-selected="@(_tab == "settings" ? "true" : "false")" aria-pressed="@(_tab == "settings" ? "true" : "false")" @onclick="OpenSettingsTabAsync">
-      Настройки
-    </button>
-  </div>
+  @if (Game is not null)
+  {
+    <div class="segmented subtle" role="tablist" aria-label="Разделы меню">
+      <button type="button" role="tab" aria-selected="@(_tab == "words" ? "true" : "false")" aria-pressed="@(_tab == "words" ? "true" : "false")" @onclick='() => _tab = "words"'>
+        Слова
+      </button>
+      <button type="button" role="tab" aria-selected="@(_tab == "settings" ? "true" : "false")" aria-pressed="@(_tab == "settings" ? "true" : "false")" @onclick="OpenSettingsTabAsync">
+        Настройки
+      </button>
+    </div>
+  }
 
   @if (_tab == "words" && Game is not null)
   {
