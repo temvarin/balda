@@ -372,6 +372,20 @@ public sealed class ServerIntegrationTests : IDisposable
         Assert.False(lookup.IsInHouseDictionary);
     }
 
+    [Theory]
+    [InlineData("/")]
+    [InlineData("/index.html")]
+    [InlineData("/service-worker.js")]
+    [InlineData("/manifest.webmanifest")]
+    public async Task PwaShellAssets_ReturnNoCacheHeader(string path)
+    {
+        var client = _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var response = await client.GetAsync(path);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(response.Headers.CacheControl?.NoCache, $"Expected Cache-Control: no-cache for '{path}', got '{response.Headers.CacheControl}'.");
+    }
+
     private HttpClient CreateAuthenticatedClient(string oid, string name)
     {
         var client = _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });

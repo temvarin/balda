@@ -92,13 +92,35 @@ if (!app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
+var noCacheStaticFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+{
+    "service-worker.js",
+    "service-worker-assets.js",
+    "index.html",
+    "manifest.webmanifest",
+};
+
+app.Use(async (context, next) =>
+{
+    context.Response.OnStarting(() =>
+    {
+        if (context.Response.ContentType?.StartsWith("text/html", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            context.Response.Headers.CacheControl = "no-cache";
+        }
+
+        return Task.CompletedTask;
+    });
+
+    await next();
+});
+
 app.UseBlazorFrameworkFiles();
 app.UseStaticFiles(new StaticFileOptions
 {
     OnPrepareResponse = ctx =>
     {
-        if (ctx.File.Name.EndsWith("service-worker.js", StringComparison.OrdinalIgnoreCase)
-            || ctx.File.Name.Equals("index.html", StringComparison.OrdinalIgnoreCase))
+        if (noCacheStaticFiles.Contains(ctx.File.Name))
         {
             ctx.Context.Response.Headers.CacheControl = "no-cache";
         }

@@ -1,4 +1,4 @@
-// Production service worker: caches Blazor WASM shell and handles Web Push notifications.
+// Production service worker (v2): caches Blazor WASM shell and handles Web Push notifications.
 self.importScripts("./service-worker-assets.js");
 self.addEventListener("install", event => event.waitUntil(onInstall(event)));
 self.addEventListener("activate", event => event.waitUntil(onActivate(event)));
@@ -7,7 +7,7 @@ self.addEventListener("fetch", event => event.respondWith(onFetch(event)));
 const cacheNamePrefix = "balda-offline-cache-";
 const cacheName = `${cacheNamePrefix}${self.assetsManifest.version}`;
 const offlineAssetsInclude = [/\.dll$/, /\.pdb$/, /\.wasm/, /\.html/, /\.js$/, /\.json$/, /\.css$/, /\.woff$/, /\.png$/, /\.jpe?g$/, /\.gif$/, /\.ico$/, /\.blat$/, /\.dat$/, /\.svg$/, /\.webmanifest$/];
-const offlineAssetsExclude = [/^service-worker\.js$/];
+const offlineAssetsExclude = [/^service-worker\.js$/, /^service-worker-assets\.js$/];
 
 async function onInstall() {
   const assetsRequests = self.assetsManifest.assets

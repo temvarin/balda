@@ -47,7 +47,28 @@
   <script src="_framework/blazor.webassembly.js"></script>
   <script>
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("service-worker.js", { scope: "/" }).catch(() => {});
+      let hasController = Boolean(navigator.serviceWorker.controller);
+      let refreshing = false;
+      navigator.serviceWorker.addEventListener("controllerchange", () => {
+        if (!hasController) {
+          hasController = true;
+          return;
+        }
+        if (refreshing) return;
+        refreshing = true;
+        window.location.reload();
+      });
+
+      navigator.serviceWorker.register("service-worker.js", { scope: "/", updateViaCache: "none" })
+        .then(registration => {
+          registration.update().catch(() => {});
+          document.addEventListener("visibilitychange", () => {
+            if (document.visibilityState === "visible") {
+              registration.update().catch(() => {});
+            }
+          });
+        })
+        .catch(() => {});
     }
   </script>
 </body>
