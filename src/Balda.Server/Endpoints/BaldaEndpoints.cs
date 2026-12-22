@@ -446,7 +446,7 @@ public static class BaldaEndpoints
             }
 
             return Results.Challenge(
-                new AuthenticationProperties { RedirectUri = target },
+                new AuthenticationProperties { RedirectUri = target, IsPersistent = true },
                 [OpenIdConnectDefaults.AuthenticationScheme]);
         }).AllowAnonymous();
 

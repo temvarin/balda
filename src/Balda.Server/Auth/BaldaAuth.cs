@@ -14,6 +14,7 @@ public static class BaldaAuthConstants
     public const string DevCookieScheme = CookieAuthenticationDefaults.AuthenticationScheme;
     public const string EntraObjectIdClaim = "http://schemas.microsoft.com/identity/claims/objectidentifier";
     public const string ShortObjectIdClaim = "oid";
+    public static readonly TimeSpan AuthCookieLifetime = TimeSpan.FromDays(30);
 }
 
 public sealed class AllowedPlayersRequirement : IAuthorizationRequirement;
@@ -87,7 +88,7 @@ public static class AuthExtensions
                     options.Cookie.SameSite = SameSiteMode.Lax;
                     options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
                     options.SlidingExpiration = true;
-                    options.ExpireTimeSpan = TimeSpan.FromDays(14);
+                    options.ExpireTimeSpan = BaldaAuthConstants.AuthCookieLifetime;
                     options.Events = new CookieAuthenticationEvents
                     {
                         OnRedirectToLogin = ctx =>
@@ -128,6 +129,8 @@ public static class AuthExtensions
 
         services.Configure<OpenIdConnectOptions>(OpenIdConnectDefaults.AuthenticationScheme, options =>
         {
+            options.UseTokenLifetime = false;
+
             var previousRedirect = options.Events.OnRedirectToIdentityProvider;
             options.Events.OnRedirectToIdentityProvider = async ctx =>
             {
@@ -144,6 +147,20 @@ public static class AuthExtensions
                     await previousRedirect(ctx);
                 }
             };
+
+            var previousTicketReceived = options.Events.OnTicketReceived;
+            options.Events.OnTicketReceived = async ctx =>
+            {
+                if (ctx.Properties is not null)
+                {
+                    ctx.Properties.IsPersistent = true;
+                }
+
+                if (previousTicketReceived is not null)
+                {
+                    await previousTicketReceived(ctx);
+                }
+            };
         });
 
         services.Configure<CookieAuthenticationOptions>(CookieAuthenticationDefaults.AuthenticationScheme, options =>
@@ -153,7 +170,7 @@ public static class AuthExtensions
             options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
             options.Cookie.SameSite = SameSiteMode.Lax;
             options.SlidingExpiration = true;
-            options.ExpireTimeSpan = TimeSpan.FromDays(14);
+            options.ExpireTimeSpan = BaldaAuthConstants.AuthCookieLifetime;
             options.AccessDeniedPath = "/auth/denied";
             options.Events.OnRedirectToLogin = ctx =>
             {

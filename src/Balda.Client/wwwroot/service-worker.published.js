@@ -36,7 +36,7 @@ async function onFetch(event) {
   }
 
   const url = new URL(event.request.url);
-  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/hubs/") || url.pathname.startsWith("/auth/") || url.pathname === "/healthz") {
+  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/hubs/") || url.pathname.startsWith("/auth/") || url.pathname.startsWith("/signin-oidc") || url.pathname.startsWith("/signout-callback-oidc") || url.pathname === "/healthz") {
     return fetch(event.request);
   }
 

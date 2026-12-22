@@ -7,13 +7,19 @@ using Balda.Domain.Model;
 using Balda.Infrastructure.Dictionary;
 using Balda.Server.Auth;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Microsoft.Net.Http.Headers;
 using Xunit;
 
 namespace Balda.Server.Tests;
@@ -384,6 +390,78 @@ public sealed class ServerIntegrationTests : IDisposable
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.True(response.Headers.CacheControl?.NoCache, $"Expected Cache-Control: no-cache for '{path}', got '{response.Headers.CacheControl}'.");
+    }
+
+    [Fact]
+    public async Task DevLogin_IssuesPersistentCookie_WithThirtyDayExpiry()
+    {
+        var client = _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var before = DateTimeOffset.UtcNow;
+        var response = await client.GetAsync("/auth/dev-login/1");
+
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        Assert.True(response.Headers.TryGetValues(HeaderNames.SetCookie, out var setCookieHeaders));
+
+        var authCookieHeader = Assert.Single(setCookieHeaders, h => h.StartsWith("__balda_dev_auth=", StringComparison.Ordinal));
+        var parsed = SetCookieHeaderValue.Parse(authCookieHeader);
+        Assert.NotNull(parsed.Expires);
+
+        var lifetime = parsed.Expires!.Value - before;
+        Assert.InRange(lifetime, TimeSpan.FromDays(29.9), TimeSpan.FromDays(30.1));
+    }
+
+    [Fact]
+    public async Task EntraIdAuth_ConfiguresPersistentThirtyDayCookie_AndIgnoresTokenLifetime()
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Balda:AuthMode"] = "EntraId",
+                ["AzureAd:Instance"] = "https://login.microsoftonline.com/",
+                ["AzureAd:TenantId"] = "00000000-0000-0000-0000-000000000001",
+                ["AzureAd:ClientId"] = "00000000-0000-0000-0000-000000000002",
+                ["AzureAd:CallbackPath"] = "/signin-oidc",
+            })
+            .Build();
+
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<IConfiguration>(configuration);
+        services.AddBaldaAuth(configuration, new StubHostEnvironment(Environments.Production));
+
+        await using var provider = services.BuildServiceProvider();
+
+        var oidcOptions = provider
+            .GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>()
+            .Get(OpenIdConnectDefaults.AuthenticationScheme);
+        var cookieOptions = provider
+            .GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>()
+            .Get(CookieAuthenticationDefaults.AuthenticationScheme);
+
+        Assert.False(oidcOptions.UseTokenLifetime);
+        Assert.Equal(TimeSpan.FromDays(30), cookieOptions.ExpireTimeSpan);
+        Assert.True(cookieOptions.SlidingExpiration);
+        Assert.Null(cookieOptions.Cookie.MaxAge);
+
+        var scheme = new AuthenticationScheme(
+            OpenIdConnectDefaults.AuthenticationScheme,
+            OpenIdConnectDefaults.DisplayName,
+            typeof(OpenIdConnectHandler));
+        var principal = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Name, "Test")], OpenIdConnectDefaults.AuthenticationScheme));
+        var ticket = new AuthenticationTicket(principal, new AuthenticationProperties { IsPersistent = false }, OpenIdConnectDefaults.AuthenticationScheme);
+        var ticketContext = new TicketReceivedContext(new DefaultHttpContext(), scheme, oidcOptions, ticket);
+
+        await oidcOptions.Events.OnTicketReceived(ticketContext);
+        Assert.NotNull(ticketContext.Properties);
+        Assert.True(ticketContext.Properties!.IsPersistent);
+    }
+
+    private sealed class StubHostEnvironment(string environmentName) : IHostEnvironment
+    {
+        public string EnvironmentName { get; set; } = environmentName;
+        public string ApplicationName { get; set; } = "Balda.Server.Tests";
+        public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
     }
 
     private HttpClient CreateAuthenticatedClient(string oid, string name)
