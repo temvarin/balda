@@ -69,15 +69,19 @@ jobs:
           URL: ${{ steps.deploy.outputs.webapp-url }}
         run: |
           expected=$(grep -o '"version": "[^"]*"' publish/wwwroot/service-worker-assets.js)
-          for attempt in $(seq 1 12); do
-            actual=$(curl -fsS "$URL/service-worker-assets.js" | grep -o '"version": "[^"]*"') && [ "$actual" = "$expected" ] && break
+          for attempt in $(seq 1 18); do
+            health=$(curl -s -o /dev/null -w '%{http_code}' "$URL/healthz" || true)
+            actual=$(curl -fsS "$URL/service-worker-assets.js" | grep -o '"version": "[^"]*"' || true)
+            if [ "$health" = "200" ] && [ "$actual" = "$expected" ]; then
+              break
+            fi
             sleep 10
           done
-          echo "deployed: $actual, expected: $expected"
+          echo "health: $health, deployed: $actual, expected: $expected"
+          [ "$health" = "200" ]
           [ "$actual" = "$expected" ]
-          [ "$(curl -s -o /dev/null -w '%{http_code}' "$URL/healthz")" = 200 ]
-          [ "$(curl -s -o /dev/null -w '%{http_code}' "$URL/api/lobby")" = 401 ]
-          login_headers=$(curl -sI "$URL/auth/login")
+          [ "$(curl -s -o /dev/null -w '%{http_code}' "$URL/api/lobby")" = "401" ]
+          login_headers=$(curl -sS -D - -o /dev/null "$URL/auth/login")
           echo "$login_headers" | head -n 10
           echo "$login_headers" | grep -q '^HTTP/.* 302'
           echo "$login_headers" | grep -iq '^location: https://login\.microsoftonline\.com/'
